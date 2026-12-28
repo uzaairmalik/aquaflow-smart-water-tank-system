@@ -1,0 +1,10 @@
+Column,Meaning,Use
+timestamp,Reading time,Time order / session split
+water_level,Tank level (%),Prediction target
+temperature,Water temperature (C),Feature
+tds,Total dissolved solids (ppm),Feature / quality alert
+turbidity,Turbidity (NTU),Feature / quality alert
+pump_status,Pump on (1) or off (0),Feature
+predicted_level,"Legacy formula, not a model output",Excluded - would leak the target
+anomaly_flag,Legacy rule-based flag,Excluded - not a feature
+anomaly_score,Legacy score,Excluded - not a feature

@@ -1,0 +1,662 @@
+{% extends "base.html" %}
+{% block title %}History · AquaFlow{% endblock %}
+
+{% block extra_css %}
+<style>
+    .history-page {
+        max-width: 1536px;
+        margin: 0 auto;
+        width: 100%;
+    }
+
+    /* Category & Action Header */
+    .history-head-banner {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 22px;
+    }
+    .history-page-tag {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--dash-blue, #0ea5e9);
+        display: block;
+        margin-bottom: 4px;
+    }
+    .history-title {
+        font-size: clamp(1.4rem, 2.2vw, 1.85rem);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        color: var(--text-primary, #fff);
+        margin: 0 0 6px 0;
+    }
+    .history-desc {
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.84rem;
+        max-width: 780px;
+        margin: 0;
+    }
+    .history-actions-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .btn-hist-action {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 16px;
+        border-radius: 12px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        transition: all 0.2s ease;
+    }
+    .btn-download-csv {
+        background: rgba(14, 165, 233, 0.15);
+        border: 1px solid rgba(14, 165, 233, 0.35);
+        color: var(--dash-cyan, #22d3ee);
+    }
+    .btn-download-csv:hover {
+        background: rgba(14, 165, 233, 0.25);
+        transform: translateY(-1px);
+    }
+    .btn-sync-drive {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: var(--text-primary, #fff);
+    }
+    .btn-sync-drive:hover {
+        background: rgba(255, 255, 255, 0.15);
+        border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    /* Controls Strip: Mode Toggle (Graph / Table), Parameter Chips & Range Chips.
+       top: 88px = 76px fixed portal header + 12px gap (a sticky bar at
+       top: 12px would slide underneath the fixed header).
+       NOTE: CSS sticky alone does NOT work here — body { overflow-x: hidden }
+       in static/css/main.css makes <body> a scroll container, which breaks
+       position: sticky for all descendants. history.js adds a fixed-position
+       fallback (initStickyFilterFallback). The real one-line fix is in
+       main.css: remove `overflow-x: hidden` from the body rule. */
+    .history-controls-bar {
+        position: sticky;
+        top: 88px;
+        z-index: 50;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        padding: 14px 18px;
+        background: rgba(6, 11, 25, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 18px;
+        margin-bottom: 22px;
+        backdrop-filter: blur(14px);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+    .ctrl-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .view-mode-toggle {
+        display: inline-flex;
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.2);
+        border-radius: 10px;
+        padding: 3px;
+        gap: 4px;
+    }
+    .mode-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px;
+        border-radius: 8px;
+        border: none;
+        background: transparent;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .mode-btn.active {
+        background: var(--dash-blue, #0ea5e9);
+        color: #ffffff;
+        box-shadow: 0 2px 8px rgba(14, 165, 233, 0.35);
+    }
+    .chip-btn {
+        padding: 6px 14px;
+        border-radius: 9999px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .chip-btn:hover {
+        color: #fff;
+        border-color: rgba(56, 189, 248, 0.4);
+    }
+    .chip-btn.active {
+        background: rgba(14, 165, 233, 0.2);
+        border-color: var(--dash-cyan, #22d3ee);
+        color: var(--dash-cyan, #22d3ee);
+    }
+
+    /* 4 Stat Summary Cards */
+    .history-stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 900px) {
+        .history-stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat-metric-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 18px;
+        padding: 16px 20px;
+        backdrop-filter: blur(12px);
+    }
+    .stat-metric-card label {
+        display: block;
+        font-size: 0.70rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+        margin-bottom: 6px;
+    }
+    .stat-metric-card strong {
+        display: block;
+        font-size: 1.65rem;
+        font-weight: 900;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.02em;
+    }
+    .stat-val-cyan { color: #22d3ee !important; }
+    .stat-val-amber { color: #fbbf24 !important; }
+    .stat-val-mint { color: #34d399 !important; }
+
+    /* Graph Section */
+    .history-graph-panel {
+        /* Audit P1: keep the chart heading clear of the 76px fixed portal
+           header + sticky filter bar when scrolled to. */
+        scroll-margin-top: 170px;
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 22px;
+        padding: 24px;
+        backdrop-filter: blur(14px);
+        margin-bottom: 24px;
+    }
+    .graph-panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+    }
+    .graph-panel-head h3 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .chart-param-badge {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.74rem;
+        color: var(--dash-cyan, #22d3ee);
+        background: rgba(14, 165, 233, 0.15);
+        border: 1px solid rgba(14, 165, 233, 0.3);
+        padding: 3px 10px;
+        border-radius: 6px;
+    }
+
+    /* Table Section */
+    .history-table-panel {
+        /* Audit P1: see .history-graph-panel — same sticky-header offset. */
+        scroll-margin-top: 170px;
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 22px;
+        padding: 24px;
+        backdrop-filter: blur(14px);
+        margin-bottom: 24px;
+    }
+    .table-panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 18px;
+    }
+    .table-panel-head h3 {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .table-panel-head span {
+        font-size: 0.76rem;
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 600;
+    }
+    .telemetry-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+    }
+    .aiven-mysql-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.82rem;
+    }
+    .aiven-mysql-table th {
+        text-align: left;
+        padding: 12px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 800;
+        text-transform: uppercase;
+        font-size: 0.70rem;
+        letter-spacing: 0.05em;
+    }
+    .aiven-mysql-table td {
+        padding: 12px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        color: var(--text-primary, #fff);
+        font-family: 'JetBrains Mono', monospace;
+    }
+    .aiven-mysql-table tr:hover td {
+        background: rgba(255, 255, 255, 0.03);
+    }
+    .pill-pump-on {
+        background: rgba(16, 185, 129, 0.2);
+        border: 1px solid rgba(16, 185, 129, 0.4);
+        color: #34d399;
+        font-size: 0.70rem;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 4px;
+    }
+    .pill-pump-off {
+        background: rgba(148, 163, 184, 0.15);
+        border: 1px solid rgba(148, 163, 184, 0.3);
+        color: var(--text-muted);
+        font-size: 0.70rem;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 4px;
+    }
+    .pill-ingested {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: #38bdf8;
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
+
+    /* Pagination */
+    .history-pagination {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-top: 16px;
+        flex-wrap: wrap;
+    }
+    .history-pagination .page-info {
+        font-size: 0.78rem;
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 600;
+        font-family: 'JetBrains Mono', monospace;
+    }
+    .page-btn {
+        padding: 7px 16px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-primary, #fff);
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .page-btn:hover:not(:disabled) {
+        border-color: rgba(0, 240, 255, 0.5);
+        color: #00F0FF;
+    }
+    .page-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+    .ml-badge-normal {
+        background: rgba(16, 185, 129, 0.15);
+        color: #10B981;
+        border: 1px solid rgba(16, 185, 129, 0.4);
+        padding: 2px 10px;
+        border-radius: 9999px;
+        font-weight: 700;
+        font-size: 0.72rem;
+        white-space: nowrap;
+    }
+    .ml-badge-anomaly {
+        background: rgba(239, 68, 68, 0.15);
+        color: #EF4444;
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        padding: 2px 10px;
+        border-radius: 9999px;
+        font-weight: 700;
+        font-size: 0.72rem;
+        white-space: nowrap;
+    }
+    .telemetry-empty-row td {
+        text-align: center;
+        padding: 28px 14px !important;
+        color: var(--text-secondary, #94a3b8);
+        font-family: 'Outfit', sans-serif;
+    }
+
+    /* Light Mode Overrides */
+    [data-theme="light"] .history-controls-bar,
+    [data-theme="light"] .stat-metric-card,
+    [data-theme="light"] .history-graph-panel,
+    [data-theme="light"] .history-table-panel {
+        background: #ffffff !important;
+        border-color: var(--text-secondary) !important;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+    [data-theme="light"] .history-title,
+    [data-theme="light"] .stat-metric-card strong,
+    [data-theme="light"] .graph-panel-head h3,
+    [data-theme="light"] .table-panel-head h3,
+    [data-theme="light"] .aiven-mysql-table td {
+        color: #0f172a !important;
+    }
+    [data-theme="light"] .view-mode-toggle {
+        background: #f1f5f9 !important;
+        border-color: var(--text-secondary) !important;
+    }
+    [data-theme="light"] .mode-btn {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .mode-btn.active {
+        /* White on #0284c7 was 4.10:1; #0369a1 gives 5.93:1. */
+        background: #0369a1 !important;
+        color: #ffffff !important;
+    }
+    [data-theme="light"] .chip-btn {
+        background: #f8fafc !important;
+        border-color: var(--text-secondary) !important;
+        color: #475569 !important;
+    }
+    [data-theme="light"] .chip-btn.active {
+        background: #0369a1 !important;
+        color: #ffffff !important;
+        border-color: transparent !important;
+    }
+    [data-theme="light"] .btn-sync-drive {
+        background: #f1f5f9 !important;
+        border-color: var(--text-secondary) !important;
+        color: #0f172a !important;
+    }
+
+    /* Perfection pass 2026-12-11 (portal worker): AA light-theme variants
+       for JS-painted status colours (inline colours serialise as rgb()),
+       44px targets, visible focus, reduced motion. Ratios on white:
+       amber #92400e 7.09, red #b91c1c 6.47, green #047857 5.48,
+       sky #0369a1 5.93, cyan #0e7490 5.36, neutral #475569 7.58. */
+    [data-theme="light"] [style*="rgb(251, 191, 36)"] { color: #92400e !important; }
+    [data-theme="light"] [style*="rgb(248, 113, 113)"] { color: #b91c1c !important; }
+    [data-theme="light"] [style*="rgb(52, 211, 153)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(56, 189, 248)"] { color: #0369a1 !important; }
+    [data-theme="light"] [style*="rgb(34, 211, 238)"] { color: #0e7490 !important; }
+    [data-theme="light"] [style*="rgb(148, 163, 184)"] { color: #475569 !important; }
+    [data-theme="light"] [style*="rgb(16, 185, 129)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(239, 68, 68)"] { color: #b91c1c !important; }
+    button, [role="button"], a.btn, input, select { min-height: 44px; }
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    select:focus-visible, [tabindex]:focus-visible {
+        outline: 3px solid #38bdf8; outline-offset: 2px;
+    }
+    [data-theme="light"] button:focus-visible, [data-theme="light"] a:focus-visible,
+    [data-theme="light"] input:focus-visible, [data-theme="light"] select:focus-visible,
+    [data-theme="light"] [tabindex]:focus-visible { outline-color: #0369a1; }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+    @media (max-width: 480px) { .chart-container { height: 220px !important; } }
+
+
+    .mode-btn, .chip-btn, .page-btn, .btn-hist-action { min-height: 44px; }
+    /* White on #0ea5e9 was 3.0:1 — deepen active mode button */
+    .mode-btn.active { background: #0369a1 !important; color: #ffffff !important; }
+    [data-theme="light"] .stat-val-cyan { color: #0e7490 !important; }
+    [data-theme="light"] .stat-val-amber { color: #92400e !important; }
+    [data-theme="light"] .stat-val-mint { color: #047857 !important; }
+    /* Selected chip: white on #0369a1 = 5.93:1. (This rule previously
+       set only the text colour to #0369a1 over the #0284c7 background
+       above — 1.45:1, dark text on blue.) */
+    [data-theme="light"] .chip-btn.active { background: #0369a1 !important; color: #ffffff !important; border-color: #0369a1 !important; }
+    [data-theme="light"] .chart-param-badge { color: #0369a1 !important; }
+    [data-theme="light"] #histCsvNotice, [data-theme="light"] #histRefreshNotice { color: #92400e !important; }
+    .stat-metric-card .stat-label { display:block; font-size:0.75rem; font-weight:800;
+        letter-spacing:0.06em; text-transform:uppercase;
+        color:var(--text-secondary,#94a3b8); margin-bottom:6px; }
+    [data-theme="light"] .stat-metric-card .stat-label { color:#475569 !important; }
+    .aiven-mysql-table td, .aiven-mysql-table th { font-variant-numeric: tabular-nums; }
+    .page-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    @media (max-width: 560px) {
+        .history-stats-grid { grid-template-columns: 1fr; }
+        .graph-panel-head, .table-panel-head { flex-wrap: wrap; gap: 8px; }
+        .history-pagination { flex-wrap: wrap; gap: 8px; justify-content: center; }
+    }
+
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="history-page">
+    <!-- Unified Portal Banner & Pill Navigation (Matching Ref Image 2) -->
+    {% include 'components/portal_nav.html' %}
+
+    <!-- Top History Header -->
+    <section class="history-head-banner">
+        <div>
+            <span class="history-page-tag">Past Records</span>
+            <h2 class="history-title">Sensor history</h2>
+            <!-- Dec 3 fix 20: this page shows the selected time range
+                 (paged, 24 rows at a time by default) — never "every
+                 reading ever sent". The full set is the CSV download. -->
+            <p class="history-desc">Recorded readings for the selected range. Download CSV exports the records currently shown (current range/filter), labelled with their source — demo, cached or stale data is named as such in the file. Ranges with no new readings show the last recorded set, labelled as such.</p>
+        </div>
+        <div class="history-actions-row">
+            <button type="button" class="btn-hist-action btn-download-csv" id="histDownloadCsvBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Download CSV (shown records)
+            </button>
+            <button type="button" class="btn-hist-action btn-sync-drive" id="histSyncDriveBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                    <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
+                </svg>
+                Refresh
+            </button>
+        </div>
+        <!-- Shown by exportToCSV: empty-filter warning, or what was exported (source/demo/stale + filename). -->
+        <span id="histCsvNotice" role="status" style="display:none; color:#fbbf24; font-size:0.8rem; margin-top:8px;"></span>
+        <!-- Shown by history.js when a refresh fails (live data kept) or
+             when the page can only show the demo set / a cached copy. -->
+        <span id="histRefreshNotice" role="status" style="display:none; color:#fbbf24; font-size:0.8rem; margin-top:8px;"></span>
+    </section>
+
+    <!-- Controls Bar: View Mode Switcher, Telemetry Parameter Chips, and Range Chips -->
+    <section class="history-controls-bar" aria-label="History filters">
+        <!-- View Mode Switcher: Graph / Table / Both -->
+        <div class="ctrl-group">
+            <span class="portal-group-label" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;font-weight:700;">View</span>
+            <div class="view-mode-toggle" role="group" aria-label="View mode">
+                <button type="button" class="mode-btn active" id="btnModeBoth" data-mode="both" aria-pressed="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                    </svg>
+                    Graph + Table
+                </button>
+                <button type="button" class="mode-btn" id="btnModeGraph" data-mode="graph" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                        <line x1="18" y1="20" x2="18" y2="10"></line>
+                        <line x1="12" y1="20" x2="12" y2="4"></line>
+                        <line x1="6" y1="20" x2="6" y2="14"></line>
+                    </svg>
+                    Graph
+                </button>
+                <button type="button" class="mode-btn" id="btnModeTable" data-mode="table" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
+                    Table
+                </button>
+            </div>
+
+            <!-- Parameter Filter Chips -->
+            <div class="ctrl-group" role="group" aria-label="Parameter filter">
+                <span class="portal-group-label" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;font-weight:700;">Parameter</span>
+                <button type="button" class="chip-btn active" data-param="all" aria-pressed="true">All</button>
+                <button type="button" class="chip-btn" data-param="level" aria-pressed="false">Level %</button>
+                <button type="button" class="chip-btn" data-param="tds" aria-pressed="false">TDS</button>
+                <button type="button" class="chip-btn" data-param="turbidity" aria-pressed="false">Turbidity</button>
+                <button type="button" class="chip-btn" data-param="temp" aria-pressed="false">Temp</button>
+                <button type="button" class="chip-btn" data-param="anomalies" aria-pressed="false">Anomalies Only</button>
+            </div>
+        </div>
+
+        <!-- Range Filter Chips -->
+        <div class="ctrl-group" role="group" aria-label="Time range filter">
+            <span class="portal-group-label" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;font-weight:700;">Range</span>
+            <button type="button" class="chip-btn" data-range="1h" aria-pressed="false">Last 1 Hour</button>
+            <button type="button" class="chip-btn active" data-range="24h" aria-pressed="true">24 Hours</button>
+            <button type="button" class="chip-btn" data-range="7d" aria-pressed="false">7 Days</button>
+            <button type="button" class="chip-btn" data-range="30d" aria-pressed="false">30 Days</button>
+        </div>
+    </section>
+
+    <!-- KPI Summary Strip -->
+    <section class="history-stats-grid" aria-label="History summary">
+        <div class="stat-metric-card">
+            <!-- Dec 3 fix 10: realised change over the records shown,
+                 in %/day — a different quantity from the Dashboard's
+                 forecast slope (%/h over its 54 s horizon). -->
+            <span class="stat-label">Avg daily drawdown (%/day, shown records)</span>
+            <strong class="stat-val-cyan" id="kpiDrawdown">—</strong>
+        </div>
+        <div class="stat-metric-card">
+            <span class="stat-label">Peak TDS recorded</span>
+            <strong class="stat-val-amber" id="kpiPeakTds">—</strong>
+        </div>
+        <div class="stat-metric-card">
+            <!-- Dec 3 fix 11: this counts envelope-flagged ROWS in the
+                 records shown — not alerts, and not the Predictions
+                 verdict on the latest reading. See the note below. -->
+            <span class="stat-label">Anomalies flagged (envelope, shown records)</span>
+            <strong style="color:#f87171" id="kpiAnomalies">—</strong>
+        </div>
+        <div class="stat-metric-card">
+            <span class="stat-label">Pump actuation cycles</span>
+            <strong class="stat-val-mint" id="kpiPumpCycles">—</strong>
+        </div>
+    </section>
+    <!-- Dec 3 fix 10/11: what each number counts, so the three pages stop
+         looking contradictory. Anomalies here = envelope-flagged rows in
+         the records shown (TDS > 450 ppm, turbidity ≥ 5 NTU, level outside
+         20–85%, temp > 45 °C). The Dashboard alert counts threshold-breach
+         alerts; Predictions reports the same envelope check on the latest
+         reading only. Avg Daily Drawdown is the realised change over the
+         shown records (%/day); the Dashboard Forecast Slope is the LSTM
+         forecast slope over its 54 s horizon (%/h) — the two rates are
+         not directly comparable. -->
+    <p class="kpi-counts-note" style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0 0 16px 0; line-height: 1.5;">How to read these: anomalies are shown records outside the safety envelope (TDS &gt; 450 ppm, turbidity &ge; 5 NTU, level outside 20–85%, temp &gt; 45 &deg;C) — Dashboard counts alerts and Predictions checks only the latest reading, so totals differ by design. Drawdown is realised change (%/day), not the Dashboard forecast slope (%/h).</p>
+
+    <!-- Graph Container (Toggleable) -->
+    <section class="history-graph-panel" id="historyGraphSection">
+        <div class="graph-panel-head">
+            <h3 id="histGraphTitle">Telemetry trend</h3>
+            <span class="chart-param-badge" id="histActiveParamBadge">Showing: All parameters</span>
+        </div>
+        <div class="chart-container" style="position: relative; height: 290px; width: 100%;">
+            <canvas id="historicalTelemetryChart" role="img" aria-label="Chart of recorded sensor telemetry for the selected parameter and range"></canvas>
+        </div>
+    </section>
+
+    <!-- TiDB Cloud sensor_readings Table (Matching Ref Image 2) -->
+    <section class="history-table-panel" id="historyTableSection">
+        <div class="table-panel-head">
+            <h3>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" style="color: var(--dash-cyan, #22d3ee);">
+                    <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                </svg>
+                Saved sensor readings
+            </h3>
+            <!-- Audit P0-A: never hard-code "24 readings" as the first paint —
+                 the live dataset is 1,458 rows and the 24-row set is only the
+                 offline demo fallback. history.js sets the real count. -->
+            <span id="recordCountLabel">Loading history…</span>
+        </div>
+        <div class="telemetry-table-wrap">
+            <table class="aiven-mysql-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Timestamp</th>
+                        <th scope="col">Level (%)</th>
+                        <th scope="col">TDS (ppm)</th>
+                        <th scope="col">Turbidity (NTU)</th>
+                        <th scope="col">Temp (°C)</th>
+                        <th scope="col">Pump</th>
+                        <th scope="col">Envelope flag</th>
+                    </tr>
+                </thead>
+                <tbody id="telemetryTableBody">
+                    <tr class="telemetry-empty-row"><td colspan="7">Loading history…</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="history-pagination">
+            <button type="button" class="page-btn" id="histPrevPageBtn" disabled>&larr; Previous</button>
+            <span class="page-info" id="histPageInfo" role="status">Loading…</span>
+            <button type="button" class="page-btn" id="histNextPageBtn" disabled>Next &rarr;</button>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}

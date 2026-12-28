@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
+  
+  <title>AquaFlow | Smart Water Tank Monitoring System — FYP Showcase</title>
+  <meta name="description" content="AquaFlow is an IoT + ML smart water tank monitoring system developed at COMSATS University Islamabad, Abbottabad Campus. Latest-reading telemetry, short-horizon level forecasting, and smart anomaly detection.">
+  <meta name="author" content="Uzair Malik, Usman Ali Khan, Syed Faraz Ahmad Shah">
+  <meta name="theme-color" content="#04101F">
+  <meta name="color-scheme" content="dark light">
+  <script>
+    /* Pre-paint theme: apply the stored choice before first render so a
+       light-theme visitor never sees a dark flash (app.js used to set
+       this only at DOMContentLoaded). Default stays dark, matching the
+       portal; invalid stored values are ignored. */
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('aquaflow-theme'); } catch (e) { t = null; }
+      document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+    })();
+  </script>
+
+  <!-- Open Graph / Facebook / LinkedIn -->
+  <!-- Audit P0-4: og:url pointed at the Render backend and og:image
+       returned 404 there, so every share had no preview. Both now point
+       at the Azure showcase site and at showcase/og-preview.svg, a file
+       that exists in this repo. NOTE: export the SVG to og-preview.png
+       for full LinkedIn/WhatsApp support — most scrapers prefer PNG. -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="http://localhost:5001/">
+  <meta property="og:title" content="AquaFlow — Smart Water Tank Monitoring System">
+  <meta property="og:description" content="IoT and machine-learning system for tank level forecasting, water quality telemetry, and anomaly alerts.">
+  <meta property="og:image" content="http://localhost:5001/showcase/og-preview.svg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/svg+xml">
+
+  <!-- Twitter Meta -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AquaFlow — Smart Water Tank Monitoring System">
+  <meta name="twitter:description" content="IoT and machine-learning system for tank level forecasting, water quality telemetry, and anomaly alerts.">
+  <meta name="twitter:image" content="http://localhost:5001/showcase/og-preview.svg">
+
+  <!-- Favicon: Water Drop SVG (static file; the old inline data URI was malformed) -->
+  <link rel="icon" type="image/svg+xml" href="/showcase/favicon.svg">
+
+  <!-- Google Fonts: Space Grotesk, Inter, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700;800&display=swap" rel="stylesheet">
+
+  <!-- Core Stylesheet -->
+  <link rel="stylesheet" href="css/styles.css">
+
+  <!-- Chart.js 4.4.x via CDN -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <!-- Audit P1-4: skip link (was missing on the showcase page). -->
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- =========================================================================
+       S0. STICKY GLASS NAVBAR
+       ========================================================================= -->
+  <header class="navbar" id="navbar">
+    <div class="container nav-container">
+      <a href="#hero" class="logo-wrapper" aria-label="AquaFlow Home">
+        <svg class="logo-drop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" fill="url(#aquaGradient)" stroke="#22D3EE"/>
+          <defs>
+            <linearGradient id="aquaGradient" x1="6.34" y1="2.69" x2="17.66" y2="19.66" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#22D3EE"/>
+              <stop offset="1" stop-color="#3B82F6"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <span>AquaFlow</span>
+      </a>
+
+      <!-- Desktop Navigation Links -->
+      <nav aria-label="Primary Navigation">
+        <ul class="nav-links">
+          <li><a href="#problem" class="nav-link">Problem</a></li>
+          <li><a href="#solution" class="nav-link">Solution</a></li>
+          <li><a href="#demo" class="nav-link">Demo</a></li>
+          <li><a href="#architecture" class="nav-link">Architecture</a></li>
+          <li><a href="#intelligence" class="nav-link">Intelligence</a></li>
+          <li><a href="#team" class="nav-link">Team</a></li>
+        </ul>
+      </nav>
+
+      <!-- Action Items: Theme Toggle & Demo CTA -->
+      <div class="nav-actions">
+        <button id="themeToggleBtn" class="theme-toggle-btn" type="button" aria-label="Switch to light theme" aria-pressed="true" title="Switch to light theme">
+          <svg id="themeToggleIcon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+
+        <a href="/login" class="btn btn-secondary btn-sm">Operator Login</a>
+
+        <button id="hamburgerBtn" class="hamburger-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNavDrawer">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer -->
+    <nav id="mobileNavDrawer" class="mobile-nav-drawer" aria-label="Mobile" hidden>
+      <a href="#problem" class="mobile-nav-link">Problem</a>
+      <a href="#solution" class="mobile-nav-link">Solution</a>
+      <a href="#demo" class="mobile-nav-link">Demo</a>
+      <a href="#architecture" class="mobile-nav-link">Architecture</a>
+      <a href="#intelligence" class="mobile-nav-link">Intelligence</a>
+      <a href="#team" class="mobile-nav-link">Team</a>
+      <a href="#demo" class="btn btn-primary" style="margin-top: 12px;">See Demo</a>
+      <a href="/login" class="btn btn-secondary" style="margin-top: 6px;">Operator Login</a>
+    </nav>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <!-- =========================================================================
+         S1. HERO SECTION
+         ========================================================================= -->
+    <section class="hero-section" id="hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <div class="hero-institution-badge">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+              <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+            </svg>
+            <span>COMSATS University Islamabad, Abbottabad Campus | FYP 2023–2027</span>
+          </div>
+
+          <h1 class="hero-headline">
+            Know your water.<br>
+            <span class="hero-gradient-text">Before it runs out.</span>
+          </h1>
+
+          <p class="hero-subhead">
+            An ESP32 sensor node, a cloud API, and two ML models that watch tank level and water quality, forecast the next readings, and flag anomalies — built as a COMSATS final-year project.
+          </p>
+
+          <div class="hero-ctas">
+            <a href="#demo" class="btn btn-primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              See the demo
+            </a>
+            <a href="#architecture" class="btn btn-secondary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+              System architecture
+            </a>
+          </div>
+
+          <p class="hero-status-note"><span class="hero-status-dot" aria-hidden="true"></span><span class="hero-status-text">Sensor offline — this page replays the last real reading, <strong>08&nbsp;Oct&nbsp;2026</strong>, as labelled simulation. Nothing here is presented as live.</span></p>
+
+          <!-- 4 Stat Chips Strip -->
+          <div class="stat-chips-grid">
+            <div class="stat-chip">
+              <div class="stat-chip-num">5</div>
+              <div class="stat-chip-label">Telemetry parameters (4 sensors + pump state)</div>
+            </div>
+            <div class="stat-chip">
+              <div class="stat-chip-num">LSTM</div>
+              <div class="stat-chip-label">Level Forecast</div>
+            </div>
+            <div class="stat-chip">
+              <div class="stat-chip-num">iForest</div>
+              <div class="stat-chip-label">Anomaly Flagging (-1)</div>
+            </div>
+            <div class="stat-chip">
+              <div class="stat-chip-num">Web + App</div>
+              <div class="stat-chip-label">Dashboard & Android FCM</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hero Animated Tank Stage -->
+        <div class="hero-tank-stage">
+          <div class="water-tank-mockup" role="img" aria-label="Simulated prototype tank showing the last real reading, 45.4 percent, from 08 Oct 2026. Sensor offline.">
+            <span class="tank-badge-prototype">Prototype tank · simulated</span>
+            
+            <div class="tank-ruler" aria-hidden="true">
+              <span class="ruler-mark">100%</span>
+              <span class="ruler-mark">75%</span>
+              <span class="ruler-mark">50%</span>
+              <span class="ruler-mark">25%</span>
+              <span class="ruler-mark">0%</span>
+            </div>
+
+            <!-- Rising Water Fill with Ripple Top -->
+            <div class="tank-water-fill" id="heroWaterFill">
+              <svg class="tank-wave-top" viewBox="0 0 1200 120" preserveAspectRatio="none">
+                <path d="M0,0 C150,90 350,-40 500,40 C650,120 900,10 1200,40 L1200,120 L0,120 Z"></path>
+              </svg>
+              <div class="tank-bubble b1"></div>
+              <div class="tank-bubble b2"></div>
+              <div class="tank-bubble b3"></div>
+            </div>
+
+            <!-- Tank HUD readout -->
+            <div class="tank-hud">
+              <div class="tank-hud-val" id="heroTankVal">45.4%</div>
+              <div class="tank-hud-lbl">Last reading · 08 Oct 2026</div>
+            </div>
+          </div>
+
+          <!-- 3D water tank (2026-11-16, tank3d.js + Three.js CDN). Hidden
+               until the 3D scene actually renders: if WebGL or the CDN is
+               unavailable, this stays hidden and the CSS tank above is
+               what visitors see. Drag to rotate; level follows the gauge. -->
+          <div id="tank3dWrap" class="tank-3d-wrap" hidden tabindex="0" role="img" aria-label="3D simulated tank showing the last real reading, 45.4 percent, from 08 Oct 2026. Sensor offline. Drag, or use the left and right arrow keys, to rotate.">
+            <div class="tank-3d-hud" aria-hidden="true"><span id="tank3dLevel">45.4%</span> · Last reading 08 Oct 2026 · 3D — drag to rotate</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S2. PROBLEM SECTION
+         ========================================================================= -->
+    <section class="section-problem" id="problem">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">01 · The problem</span>
+          <h2 class="section-title">The Hidden Cost of Unmanaged Water Storage</h2>
+          <p class="section-desc">
+            In homes and small facilities across Pakistan, stored water is a blind spot: nobody sees the level, the quality, or the pump until something has already gone wrong.
+          </p>
+        </div>
+
+        <div class="problem-grid">
+          <!-- Problem 1 -->
+          <div class="glass-card problem-card">
+            <div class="problem-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path></svg>
+            </div>
+            <h3 class="problem-title">Overflow & Water Waste</h3>
+            <p class="problem-desc">
+              Overhead tanks are routinely filled blind until water spills onto rooftops and structural foundations. Without automatic shutoff telemetry, large volumes are lost in a single refill cycle.
+            </p>
+          </div>
+
+          <!-- Problem 2 -->
+          <div class="glass-card problem-card">
+            <div class="problem-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+            </div>
+            <h3 class="problem-title">Pump Dry-Running Damage</h3>
+            <p class="problem-desc">
+              When ground reservoirs or suction lines empty without warning, electric motors continue spinning dry. Cavitation, bearing burnout, and costly motor rewinding occur within minutes.
+            </p>
+          </div>
+
+          <!-- Problem 3 -->
+          <div class="glass-card problem-card">
+            <div class="problem-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
+            </div>
+            <h3 class="problem-title">Unseen Contamination</h3>
+            <p class="problem-desc">
+              TDS buildup, sediment infiltration, and sudden turbidity spikes go completely undetected inside dark enclosed storage tanks, contaminating household drinking and sanitation water.
+            </p>
+          </div>
+
+          <!-- Problem 4 -->
+          <div class="glass-card problem-card">
+            <div class="problem-icon-wrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </div>
+            <h3 class="problem-title">Zero Remote Visibility</h3>
+            <p class="problem-desc">
+              Residents must physically climb unsafe ladders to rooftop tanks just to tap the side or guess capacity. There is no unified, remote view connecting supply levels to pump switches.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S3. SOLUTION IN 4 STEPS (Sense -> Send -> Think -> Act)
+         ========================================================================= -->
+    <section class="section-solution" id="solution">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">02 · The solution</span>
+          <h2 class="section-title">From Sensing to Alert in Four Steps</h2>
+          <p class="section-desc">
+            Four stages turn a sensor reading into a forecast, an anomaly flag, and an alert.
+          </p>
+        </div>
+
+        <div class="flow-container">
+          <!-- Step 1: Sense -->
+          <div class="glass-card flow-step-card">
+            <span class="flow-step-num">01</span>
+            <div class="flow-icon-circle">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </div>
+            <h3 class="flow-title">Sense</h3>
+            <p class="flow-desc">ESP32 acquires level (JSN-SR04T), TDS, turbidity voltage, and temperature (DS18B20).</p>
+          </div>
+
+          <!-- Step 2: Send -->
+          <div class="glass-card flow-step-card">
+            <span class="flow-step-num">02</span>
+            <div class="flow-icon-circle">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
+            </div>
+            <h3 class="flow-title">Send</h3>
+            <p class="flow-desc">Transmits a validated JSON payload over Wi-Fi via HTTP POST to the cloud Flask API (Render), fronted by the AquaFlow portal on Azure App Service.</p>
+          </div>
+
+          <!-- Step 3: Think -->
+          <div class="glass-card flow-step-card">
+            <span class="flow-step-num">03</span>
+            <div class="flow-icon-circle">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 0-4 4c0 1.5.8 2.8 2 3.4V11a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.4c1.2-.6 2-1.9 2-3.4a4 4 0 0 0-4-4z"></path><path d="M10 17v1a2 2 0 0 0 2 2 2 2 0 0 0 2-2v-1"></path><line x1="12" y1="13" x2="12" y2="17"></line></svg>
+            </div>
+            <h3 class="flow-title">Think</h3>
+            <p class="flow-desc">Scales features, computes short-term level forecast (LSTM), and flags contamination (Isolation Forest).</p>
+          </div>
+
+          <!-- Step 4: Act -->
+          <div class="glass-card flow-step-card">
+            <span class="flow-step-num">04</span>
+            <div class="flow-icon-circle">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            </div>
+            <h3 class="flow-title">Act</h3>
+            <p class="flow-desc">Updates dashboard, dispatches FCM alerts (handset delivery not demonstrated), and coordinates pump commands.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S4. LIVE DEMO (THE CENTERPIECE)
+         ========================================================================= -->
+    <section class="section-demo" id="demo">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">03 · Interactive demo</span>
+          <!-- Audit P0-3: the last real reading is 08 Oct 2026, so this
+               section must not be called "Live". The heading now states
+               the reading date; the live/stale/simulated pill below still
+               reports the actual data freshness. -->
+          <h2 class="section-title">System Demonstration — Last reading 08 Oct 2026</h2>
+          <p class="section-desc">
+            Telemetry, forecast, and pump controls, replaying the last real reading (08 Oct 2026) as labelled simulation — the sensor node is offline, so this is not live data.
+          </p>
+        </div>
+
+        <!-- Data Status Bar -->
+        <div class="demo-header-bar">
+          <div id="demoStatusPill" class="demo-status-pill pill-simulated">
+            <span class="status-pulse-dot"></span>
+            <span>Simulated demo data (Offline Safe)</span>
+          </div>
+
+          <div class="demo-controls-actions">
+            <button id="retryApiBtn" class="btn btn-outline btn-sm" title="Attempt connecting to Render backend">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              Ping API
+            </button>
+            <span id="pingResult" class="ping-result" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <!-- Server Waking Skeleton Loader -->
+        <div id="wakingSkeleton" class="server-waking-skeleton" role="status">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin-icon"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+          <span>Waking up the telemetry API (Render free tier &mdash; spin-up can take up to ~50 s)… Showing local fallback data in the meantime. The web portal itself runs on Azure App Service.</span>
+        </div>
+
+        <!-- Primary Demo Grid: Gauge + 4 Tiles + Chart -->
+        <div class="demo-layout-grid">
+          <!-- Circular Level Gauge Card -->
+          <div class="glass-card gauge-card">
+            <h3 class="gauge-title">Reservoir Level · Last Reading</h3>
+            <div class="gauge-svg-container">
+              <svg width="220" height="220" viewBox="0 0 220 220">
+                <circle class="gauge-circle-bg" cx="110" cy="110" r="90"></circle>
+                <circle id="gaugeCircleProg" class="gauge-circle-progress" cx="110" cy="110" r="90"></circle>
+              </svg>
+              <div class="gauge-content-center">
+                <div class="gauge-value-big"><span id="gaugeLevelVal">45.4</span><span class="gauge-unit">%</span></div>
+                <div class="gauge-subtitle">JSN-SR04T ultrasonic · 08 Oct 2026</div>
+              </div>
+            </div>
+            
+            <!-- Pump Quick Status inside Gauge Card -->
+            <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;">
+              <span class="pump-state-label">PUMP STATE:</span>
+              <span id="pumpStateBadge" class="pump-state-badge pump-badge-off">
+                <span class="status-pulse-dot" style="width:6px; height:6px;"></span>
+                <span id="pumpStateText" aria-live="polite">IDLE (OFF)</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Parameter Tiles & Real-Time Chart -->
+          <div>
+            <!-- Canonical 4-Sensor Tiles -->
+            <div class="params-quad-grid">
+              <!-- Tile 1: TDS -->
+              <div class="glass-card param-tile">
+                <div class="param-tile-header">
+                  <span class="param-name">Total Dissolved Solids</span>
+                  <span class="param-pill pill-neutral" id="tileTdsPill">—</span>
+                </div>
+                <div class="param-value-wrap">
+                  <span id="tileTdsVal" class="param-val">519</span>
+                  <span class="param-unit">ppm (ADC)</span>
+                </div>
+                <div class="param-status-bar" aria-hidden="true">
+                  <div id="tileTdsBar" class="param-bar-fill" style="width: 35%;"></div>
+                </div>
+              </div>
+
+              <!-- Tile 2: Turbidity Voltage -->
+              <div class="glass-card param-tile">
+                <div class="param-tile-header">
+                  <span class="param-name">Turbidity Optical</span>
+                  <span class="param-pill pill-neutral" id="tileTurbPill">—</span>
+                </div>
+                <div class="param-value-wrap">
+                  <span id="tileTurbVal" class="param-val">6.30</span>
+                  <span class="param-unit">NTU</span>
+                </div>
+                <div class="param-status-bar" aria-hidden="true">
+                  <div id="tileTurbBar" class="param-bar-fill" style="width: 32%;"></div>
+                </div>
+              </div>
+
+              <!-- Tile 3: Temperature -->
+              <div class="glass-card param-tile">
+                <div class="param-tile-header">
+                  <span class="param-name">Water Temperature</span>
+                  <span class="param-pill pill-neutral" id="tileTempPill">—</span>
+                </div>
+                <div class="param-value-wrap">
+                  <span id="tileTempVal" class="param-val">23.3</span>
+                  <span class="param-unit">°C</span>
+                </div>
+                <div class="param-status-bar" aria-hidden="true">
+                  <div id="tileTempBar" class="param-bar-fill" style="width: 33%;"></div>
+                </div>
+              </div>
+
+              <!-- Tile 4: AI Health & Anomaly Status (Isolation Forest output for the last reading) -->
+              <div class="glass-card param-tile ai-health-tile" id="tileAiHealth">
+                <div class="param-tile-header">
+                  <span class="param-name">Anomaly Flag</span>
+                  <span class="param-badge-sensor">Envelope flag</span>
+                </div>
+                <div class="param-value-wrap">
+                  <span id="tileAiStatus" class="param-val ai-status-anomaly">Anomaly (-1)</span>
+                </div>
+                <div class="param-status-bar" aria-hidden="true">
+                  <div id="tileAiBar" class="param-bar-fill ai-bar-anomaly" style="width: 100%;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Chart.js Card -->
+            <div class="glass-card chart-card">
+              <div class="chart-header">
+                <div>
+                  <h3 class="chart-title">Level Telemetry &amp; ML Forecast</h3>
+                  <p class="chart-subtitle">Illustrative past shape anchored at the last reading (08 Oct 2026), with the stored LSTM forecast points (6 steps · ~54 s)</p>
+                </div>
+                <div class="chart-legend-custom">
+                  <div class="legend-item">
+                    <span class="legend-line-solid"></span>
+                    <span>Past shape (illustrative)</span>
+                  </div>
+                  <div class="legend-item">
+                    <span class="legend-line-dashed"></span>
+                    <span>Stored forecast points</span>
+                  </div>
+                </div>
+              </div>
+              <div class="chart-canvas-wrap">
+                <canvas id="levelTelemetryChart" aria-label="Tank level chart. The past curve is an illustrative shape anchored at the last real reading, 45.4 percent on 08 Oct 2026. Only the stored forecast points are plotted: step +1 at 44.8 percent and step +6 at 44.5 percent; steps +2 to +5 are not stored in the web app and have no plotted values — the dashed segment between +1 and +6 is only a visual connection across the gap, not interpolated data." role="img"></canvas>
+              </div>
+              <!-- Audit P1-4: text alternative for the canvas chart. The
+                   chart plots the same level series; these are the canonical
+                   last-real-reading values it is anchored to. -->
+              <p class="chart-note">Only stored forecast points are plotted (+1: 44.8%, +6: 44.5%); steps +2…+5 are not stored in the web app and have no plotted values. The dashed segment between +1 and +6 is drawn across the gap only to connect the two known points — it is a visual connection, not interpolated forecast data.</p>
+              <details class="chart-data">
+                <summary>View chart data as a table</summary>
+                <table>
+                  <caption>Last real reading — 08 Oct 2026, 12:50 PM PKT (sensor offline since; values replayed as labelled simulation)</caption>
+                  <thead><tr><th scope="col">Reading</th><th scope="col">Value</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">Tank level</th><td>45.4%</td></tr>
+                    <tr><th scope="row">TDS</th><td>519 ppm (above the 450 ppm safe bound)</td></tr>
+                    <tr><th scope="row">Turbidity</th><td>6.30 NTU</td></tr>
+                    <tr><th scope="row">Temperature</th><td>23.3 °C</td></tr>
+                    <tr><th scope="row">Pump state</th><td>OFF (IDLE)</td></tr>
+                    <tr><th scope="row">Anomaly flag</th><td>Anomaly (-1) — envelope flag</td></tr>
+                  </tbody>
+                </table>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <!-- Secondary Demo Row: Pump Control + Alerts Feed -->
+        <div class="demo-subgrid">
+          <!-- Pump Control Card -->
+          <div class="glass-card pump-ctrl-card">
+            <div class="pump-ctrl-title">
+              <span>Remote Pump Control</span>
+              <span class="param-badge-sensor">Relay Node</span>
+            </div>
+            <p class="pump-ctrl-disclaimer">
+              <strong>Public Showcase Mode:</strong> Buttons simulate command actuation locally in the browser. In live deployment, commands require operator authentication and write to the <code class="font-mono">pump_commands</code> table over HTTPS.
+            </p>
+            <div class="pump-btn-group">
+              <button id="startPumpBtn" class="btn btn-pump-start" type="button">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                START PUMP
+              </button>
+              <button id="stopPumpBtn" class="btn btn-pump-stop" type="button">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"></rect></svg>
+                STOP PUMP
+              </button>
+            </div>
+          </div>
+
+          <!-- Alerts Feed Card -->
+          <div class="glass-card alerts-card">
+            <div class="alerts-header">
+              <h3 style="font-size: 1.15rem;">Telemetry & Anomaly Alerts</h3>
+              <span class="dataset-tag">Last Reading 08 Oct 2026</span>
+            </div>
+            <div id="alertsListContainer" class="alerts-list">
+              <div class="alert-item severity-warning">
+                <div style="flex-shrink:0;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg></div>
+                <div style="flex-grow:1;">
+                  <div class="alert-meta">
+                    <span>Envelope Flag — Last Real Reading (2026-10-08)</span>
+                    <span class="alert-time">08 Oct 2026</span>
+                  </div>
+                  <div>TDS 519 ppm is above the 450 ppm safe bound; turbidity 6.30 NTU. <span id="sensorOfflineAge">Sensor offline — last reading 08 Oct 2026</span> — demo shows simulated values.</div>
+                </div>
+              </div>
+              <div class="alert-item severity-warning">
+                <div style="flex-shrink:0;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></div>
+                <div style="flex-grow:1;">
+                  <div class="alert-meta">
+                    <span>Forecast Trend Observed</span>
+                    <span class="alert-time" id="forecastTrendAge">Last real reading 08 Oct 2026</span>
+                  </div>
+                  <div>The forecast projects gradual reservoir drawdown over the next readings.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mock Android Push Notification Toast Popup -->
+    <aside id="mockPushToast" class="mock-push-notification" role="status" aria-label="Simulated Android push notification">
+      <div class="push-top-row">
+        <div class="push-app-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="#22D3EE"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          <span>AquaFlow Android App (FCM)</span>
+        </div>
+        <button id="pushCloseBtn" class="push-close-btn" aria-label="Close notification">&times;</button>
+      </div>
+      <div class="push-body">
+        <strong id="pushToastTitle" style="display:block; margin-bottom: 2px;">Water Quality Anomaly Detected</strong>
+        <p id="pushToastBody" class="push-toast-body">Envelope flag: TDS 519 ppm and turbidity 6.30 NTU are outside safe bounds (-1). Check reservoir immediately.</p>
+      </div>
+    </aside>
+
+    <!-- =========================================================================
+         S5. SYSTEM ARCHITECTURE (4 TIERS)
+         ========================================================================= -->
+    <section class="section-arch" id="architecture">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">04 · Architecture</span>
+          <h2 class="section-title">4-Tier System Architecture</h2>
+          <p class="section-desc">
+            Four decoupled tiers, so a failure in one — sensor, API, database, or client — does not take the rest down with it.
+          </p>
+        </div>
+
+        <!-- Interactive Inline SVG Diagram with Animated Packet Flow -->
+        <div class="glass-card arch-svg-diagram-card">
+          <div class="arch-svg-wrap">
+            <svg viewBox="0 25 960 210" fill="none" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: auto;" role="img" aria-label="Four-tier architecture: ESP32 sensor node sends HTTP POST to the Flask backend API on Render, which stores data in TiDB Cloud; the web dashboard (Azure App Service) and Flutter Android app read from that API. Scroll horizontally on small screens to read the diagram.">
+              <!-- Connecting Flow Lines -->
+              <path d="M180 130 H290" stroke="rgba(34, 211, 238, 0.4)" stroke-width="2"/>
+              <path class="arch-packet-flow" d="M180 130 H290" stroke="#22D3EE" stroke-width="3"/>
+              
+              <path d="M430 130 H540" stroke="rgba(59, 130, 246, 0.4)" stroke-width="2"/>
+              <path class="arch-packet-flow" d="M430 130 H540" stroke="#3B82F6" stroke-width="3"/>
+
+              <path d="M680 130 H790" stroke="rgba(52, 211, 153, 0.4)" stroke-width="2"/>
+              <path class="arch-packet-flow" d="M680 130 H790" stroke="#34D399" stroke-width="3"/>
+
+              <!-- Tier 1: Sensor Node -->
+              <g class="arch-node" transform="translate(40, 45)">
+                <rect width="140" height="170" rx="14" fill="#071B33" stroke="#22D3EE" stroke-width="1.5"/>
+                <text x="70" y="32" fill="#22D3EE" font-size="11" font-family="'JetBrains Mono', monospace" text-anchor="middle" font-weight="700">TIER 1: SENSOR</text>
+                <text x="70" y="58" fill="#FFFFFF" font-size="15" font-family="'Space Grotesk', sans-serif" text-anchor="middle" font-weight="700">ESP32 Node</text>
+                <text x="70" y="78" fill="#8FA8C4" font-size="10" text-anchor="middle">C++ / Arduino Core</text>
+                
+                <line x1="20" y1="92" x2="120" y2="92" stroke="rgba(255,255,255,0.1)"/>
+                
+                <text x="70" y="110" fill="#E6F1FF" font-size="10" text-anchor="middle">JSN-SR04T Sonar</text>
+                <text x="70" y="125" fill="#E6F1FF" font-size="10" text-anchor="middle">TDS & Turbidity V</text>
+                <text x="70" y="140" fill="#E6F1FF" font-size="10" text-anchor="middle">DS18B20 Temp</text>
+                <text x="70" y="155" fill="#22D3EE" font-size="9" text-anchor="middle">HTTP POST /api/ingest</text>
+              </g>
+
+              <!-- Tier 2: Cloud API -->
+              <g class="arch-node" transform="translate(290, 45)">
+                <rect width="140" height="170" rx="14" fill="#071B33" stroke="#3B82F6" stroke-width="1.5"/>
+                <text x="70" y="32" fill="#3B82F6" font-size="11" font-family="'JetBrains Mono', monospace" text-anchor="middle" font-weight="700">TIER 2: API</text>
+                <text x="70" y="58" fill="#FFFFFF" font-size="15" font-family="'Space Grotesk', sans-serif" text-anchor="middle" font-weight="700">Flask + Gunicorn</text>
+                <text x="70" y="78" fill="#8FA8C4" font-size="10" text-anchor="middle">Backend · Render</text>
+                
+                <line x1="20" y1="92" x2="120" y2="92" stroke="rgba(255,255,255,0.1)"/>
+                
+                <text x="70" y="108" fill="#E6F1FF" font-size="10" text-anchor="middle">In-Memory ML Models</text>
+                <text x="70" y="119" fill="#E6F1FF" font-size="10" text-anchor="middle">LSTM Forecast</text>
+                <text x="70" y="130" fill="#E6F1FF" font-size="10" text-anchor="middle">(short-term)</text>
+                <text x="70" y="141" fill="#E6F1FF" font-size="10" text-anchor="middle">Isolation Forest</text>
+                <text x="70" y="152" fill="#3B82F6" font-size="9" text-anchor="middle">7 Core Endpoints</text>
+              </g>
+
+              <!-- Tier 3: Managed Database -->
+              <g class="arch-node" transform="translate(540, 45)">
+                <rect width="140" height="170" rx="14" fill="#071B33" stroke="#FBBF24" stroke-width="1.5"/>
+                <text x="70" y="32" fill="#FBBF24" font-size="11" font-family="'JetBrains Mono', monospace" text-anchor="middle" font-weight="700">TIER 3: DATA</text>
+                <text x="70" y="58" fill="#FFFFFF" font-size="15" font-family="'Space Grotesk', sans-serif" text-anchor="middle" font-weight="700">TiDB Cloud</text>
+                <text x="70" y="78" fill="#8FA8C4" font-size="10" text-anchor="middle">SSL-Only Connection</text>
+                
+                <line x1="20" y1="92" x2="120" y2="92" stroke="rgba(255,255,255,0.1)"/>
+                
+                <text x="70" y="110" fill="#E6F1FF" font-size="10" text-anchor="middle">sensor_readings</text>
+                <text x="70" y="125" fill="#E6F1FF" font-size="10" text-anchor="middle">alerts, fcm_tokens</text>
+                <text x="70" y="140" fill="#E6F1FF" font-size="10" text-anchor="middle">pump_commands</text>
+                <text x="70" y="155" fill="#FBBF24" font-size="9" text-anchor="middle">Storage Decoupled</text>
+              </g>
+
+              <!-- Tier 4: Client Presentation -->
+              <g class="arch-node" transform="translate(790, 45)">
+                <rect width="140" height="170" rx="14" fill="#071B33" stroke="#34D399" stroke-width="1.5"/>
+                <text x="70" y="32" fill="#34D399" font-size="11" font-family="'JetBrains Mono', monospace" text-anchor="middle" font-weight="700">TIER 4: CLIENT</text>
+                <text x="70" y="58" fill="#FFFFFF" font-size="15" font-family="'Space Grotesk', sans-serif" text-anchor="middle" font-weight="700">Web & Android</text>
+                <text x="70" y="78" fill="#8FA8C4" font-size="10" text-anchor="middle">Azure web + Flutter</text>
+                
+                <line x1="20" y1="92" x2="120" y2="92" stroke="rgba(255,255,255,0.1)"/>
+                
+                <text x="70" y="110" fill="#E6F1FF" font-size="10" text-anchor="middle">Flask / Jinja2 · Azure</text>
+                <text x="70" y="125" fill="#E6F1FF" font-size="10" text-anchor="middle">Flutter Android App</text>
+                <text x="70" y="140" fill="#E6F1FF" font-size="10" text-anchor="middle">FCM Dispatch (delivery not demonstrated)</text>
+                <text x="70" y="155" fill="#34D399" font-size="9" text-anchor="middle">Telemetry Visuals</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Tech Stack Rationale Grid -->
+        <div class="tech-stack-grid">
+          <!-- Card 1 -->
+          <div class="glass-card tech-card">
+            <div class="tech-card-header">
+              <div class="tech-icon-chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></div>
+              <div>
+                <h3 class="tech-name">ESP32 (C++/Arduino)</h3>
+                <span class="tech-tier-tag">Tier 1: Hardware Edge</span>
+              </div>
+            </div>
+            <p class="tech-decision-why">
+              <strong>Why chosen:</strong> Dual-core 240 MHz MCU with native Wi-Fi stack and hardware ADC channels. Handles sensor reading and relay actuation at a fraction of Raspberry Pi cost and power draw.
+            </p>
+          </div>
+
+          <!-- Card 2 -->
+          <div class="glass-card tech-card">
+            <div class="tech-card-header">
+              <div class="tech-icon-chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg></div>
+              <div>
+                <h3 class="tech-name">Backend API: Flask + Gunicorn (Render)</h3>
+                <span class="tech-tier-tag">Tier 2: Backend API</span>
+              </div>
+            </div>
+            <p class="tech-decision-why">
+              <strong>Why chosen:</strong> Python WSGI runtime keeps the trained models resident in memory for inference per <code class="font-mono">/api/ingest</code> POST request.
+            </p>
+          </div>
+
+          <!-- Card 3 -->
+          <div class="glass-card tech-card">
+            <div class="tech-card-header">
+              <div class="tech-icon-chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg></div>
+              <div>
+                <h3 class="tech-name">TiDB Cloud (SSL)</h3>
+                <span class="tech-tier-tag">Tier 3: Managed Database</span>
+              </div>
+            </div>
+            <p class="tech-decision-why">
+              <strong>Why chosen:</strong> Decouples historical telemetry storage from web server restarts. SSL encryption protects data in transit with connection pooling.
+            </p>
+          </div>
+
+          <!-- Card 4 -->
+          <div class="glass-card tech-card">
+            <div class="tech-card-header">
+              <div class="tech-icon-chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="20" x2="12" y2="10"></line><line x1="18" y1="20" x2="18" y2="4"></line><line x1="6" y1="20" x2="6" y2="16"></line></svg></div>
+              <div>
+                <h3 class="tech-name">Web Portal: Flask / Jinja2 (Azure)</h3>
+                <span class="tech-tier-tag">Tier 4: Web Dashboard</span>
+              </div>
+            </div>
+            <p class="tech-decision-why">
+              <strong>Why chosen:</strong> The web portal runs on Azure App Service (separate from the Render backend API): 8 clean server-rendered templates (Dashboard, Quality, Predictions, History, Pump Control, Alerts, System Overview, Settings) with interactive canvas charts for desktop monitoring.
+            </p>
+          </div>
+
+          <!-- Card 5 -->
+          <div class="glass-card tech-card">
+            <div class="tech-card-header">
+              <div class="tech-icon-chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></div>
+              <div>
+                <h3 class="tech-name">Flutter (Android Only) + FCM</h3>
+                <span class="tech-tier-tag">Tier 4: Mobile Client</span>
+              </div>
+            </div>
+            <p class="tech-decision-why">
+              <strong>Why chosen:</strong> Native Android client with Firebase Cloud Messaging, so the backend dispatches FCM alerts; handset delivery is not yet demonstrated.
+            </p>
+          </div>
+
+          <!-- Card 6 -->
+          <div class="glass-card tech-card">
+            <div class="tech-card-header">
+              <div class="tech-icon-chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"></path><path d="M10 3v6L4.5 19a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 9V3"></path></svg></div>
+              <div>
+                <h3 class="tech-name">Google Colab (LSTM Training)</h3>
+                <span class="tech-tier-tag">ML Tooling</span>
+              </div>
+            </div>
+            <p class="tech-decision-why">
+              <strong>Why chosen:</strong> Deep learning sequence models (LSTM) require GPU compute and RAM exceeding the Render free tier; training on Colab exports the ONNX artifact the API serves.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S6. INTELLIGENCE (MACHINE LEARNING)
+         ========================================================================= -->
+    <section class="section-ml" id="intelligence">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">05 · Machine learning</span>
+          <h2 class="section-title">Forecasting & Anomaly Detection</h2>
+          <p class="section-desc">
+            Two models, evaluated separately and labelled with their data source: an LSTM level forecast trained on the project's own tank export, and an Isolation Forest evaluated on the project tank export.
+          </p>
+        </div>
+
+        <!-- Canonical 5-Feature Vector Chip Row -->
+        <div class="glass-card feature-vector-section">
+          <h3 class="fv-header">Canonical 5-Feature Hardware Input Schema</h3>
+          <div class="fv-chips-row">
+            <div class="fv-chip">
+              <span>level_pct</span>
+              <span class="fv-chip-type">0–100%</span>
+            </div>
+            <div class="fv-chip">
+              <span>tds_raw</span>
+              <span class="fv-chip-type">0–5000 ppm</span>
+            </div>
+            <div class="fv-chip">
+              <span>turbidity_v</span>
+              <span class="fv-chip-type">0.0–5.0 V</span>
+            </div>
+            <div class="fv-chip">
+              <span>temperature_c</span>
+              <span class="fv-chip-type">DS18B20 °C</span>
+            </div>
+            <div class="fv-chip">
+              <span>pump</span>
+              <span class="fv-chip-type">0 / 1 State</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2 Model Cards: LSTM + Isolation Forest -->
+        <div class="ml-models-grid">
+          <!-- Model 1: LSTM -->
+          <div class="glass-card ml-model-card">
+            <span class="ml-card-badge">Level Forecasting Pipeline</span>
+            <h3 class="ml-model-title">LSTM Forecast</h3>
+            <p class="ml-model-purpose">
+              Predicts the next 6 level readings (~54 s ahead) from the last hardware telemetry, served by ONNX Runtime on the cloud API. Trained on the 9,594-row Sep 2026 export (mixed-era provenance).
+            </p>
+
+            <div class="benchmark-strip">
+              <div class="benchmark-label-row">
+                <span class="benchmark-label">Evaluation Benchmark</span>
+                <span class="dataset-tag">Own-Tank Export (Sep 2026)</span>
+              </div>
+              <div class="benchmark-stats-row">
+                <div>
+                  <div class="bm-stat-val">0.9982</div>
+                  <div class="bm-stat-key">Training-file R² (not accuracy)</div>
+                </div>
+                <div>
+                  <div class="bm-stat-val">—</div>
+                  <div class="bm-stat-key">MAE not stored</div>
+                </div>
+                <div>
+                  <div class="bm-stat-val">6 steps · ~54 s</div>
+                  <div class="bm-stat-key">Forecast Horizon</div>
+                </div>
+              </div>
+            </div>
+            <p class="ml-note ml-note-end">
+              <em>Note: Training-file scores from the 9,594-reading Sep 2026 export — not a fresh multi-seed evaluation.</em>
+            </p>
+          </div>
+
+          <!-- Model 2: Isolation Forest -->
+          <div class="glass-card ml-model-card">
+            <span class="ml-card-badge ml-card-badge-danger">Unsupervised Contamination</span>
+            <h3 class="ml-model-title">Isolation Forest Anomaly Detection</h3>
+            <p class="ml-model-purpose">
+              Flags anomalous sensor multi-vectors (outputting -1 for anomalies, +1 for normal). Because anomalies are 'few and different', random axis-aligned splits isolate them in significantly fewer tree partitions than clustered normal data points.
+            </p>
+
+            <div class="benchmark-strip">
+              <div class="benchmark-label-row">
+                <span class="benchmark-label">Evaluation Benchmark</span>
+                <span class="dataset-tag">Tank Export Evaluation</span>
+              </div>
+              <div class="benchmark-stats-row">
+                <div>
+                  <div class="bm-stat-val">0.62</div>
+                  <div class="bm-stat-key">Precision</div>
+                </div>
+                <div>
+                  <div class="bm-stat-val">0.62</div>
+                  <div class="bm-stat-key">Recall</div>
+                </div>
+                <div>
+                  <div class="bm-stat-val">0.62</div>
+                  <div class="bm-stat-key">F1 Score</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive Isolation Forest Visualizer -->
+            <div class="iforest-visualizer">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <span class="iforest-title">Interactive Isolation Visualizer</span>
+                <span class="iforest-split-count">Splits: <strong id="iforestSplitCount">0</strong> of 2 to isolate</span>
+              </div>
+              <div class="iforest-canvas-wrap">
+                <canvas id="iforestCanvas" width="360" height="160" role="img" aria-label="Illustration of Isolation Forest partition cuts: one distant anomaly point beside a dense cluster of normal points. Use the Step Split button to draw the cuts."></canvas>
+              </div>
+              <div class="iforest-controls">
+                <span id="iforestStatusMsg" class="iforest-status" role="status" aria-live="polite">Click "Step Split" to simulate tree cuts.</span>
+                <div style="display: flex; gap: 8px;">
+                  <button id="iforestResetBtn" class="btn btn-outline btn-sm">Reset</button>
+                  <button id="iforestSplitBtn" class="btn btn-primary btn-sm">Step Split</button>
+                </div>
+              </div>
+            </div>
+            
+            <p class="ml-note">
+              <em>Honest FYP note: anomaly output is reported as scores and flags on the tank export, with no labelled detection accuracy.</em>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S7. FEATURES GRID (6 CAPABILITIES)
+         ========================================================================= -->
+    <section class="section-features" id="features">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">06 · Capabilities</span>
+          <h2 class="section-title">Built for Real-World Water Intelligence</h2>
+          <p class="section-desc">
+            What the system does day to day, once the pipeline above is running.
+          </p>
+        </div>
+
+        <div class="features-grid-8">
+          <!-- 1 -->
+          <div class="glass-card feature-grid-card">
+            <div class="feature-grid-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            </div>
+            <h3>Continuous Monitoring</h3>
+            <p>Telemetry ingestion capturing tank volume, water clarity, conductivity, and temperature.</p>
+          </div>
+
+          <!-- 2 -->
+          <div class="glass-card feature-grid-card">
+            <div class="feature-grid-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+            </div>
+            <h3>Smart Prediction</h3>
+            <p>LSTM forecast provides actionable lead time before reservoir depletion or overflow.</p>
+          </div>
+
+          <!-- 3 -->
+          <div class="glass-card feature-grid-card">
+            <div class="feature-grid-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+            </div>
+            <h3>Anomaly Detection</h3>
+            <p>Isolation Forest algorithm identifies abnormal multi-sensor patterns indicative of contaminants.</p>
+          </div>
+
+          <!-- 4 -->
+          <div class="glass-card feature-grid-card">
+            <div class="feature-grid-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            </div>
+            <h3>FCM Dispatch (delivery not demonstrated)</h3>
+            <p>Mobile notifications dispatched via Firebase Cloud Messaging to Android users.</p>
+          </div>
+
+          <!-- 5 -->
+          <div class="glass-card feature-grid-card">
+            <div class="feature-grid-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"></rect><circle cx="12" cy="12" r="2"></circle></svg>
+            </div>
+            <h3>Remote Pump Control</h3>
+            <p>Actuate water pumps securely from dashboard or app with automated safety lockouts.</p>
+          </div>
+
+          <!-- 6 -->
+          <div class="glass-card feature-grid-card">
+            <div class="feature-grid-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"></path><path d="M18 9l-5 5-4-4-3 3"></path></svg>
+            </div>
+            <h3>Historical Analytics</h3>
+            <p>Query up to 24 hours of telemetry history via <code class="font-mono">/api/readings/history</code> to visualize diurnal use.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S8. SECURITY & RELIABILITY (8 PILLARS)
+         ========================================================================= -->
+    <section class="section-security" id="security">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">07 · Security &amp; reliability</span>
+          <h2 class="section-title">Security & Reliability Architecture</h2>
+          <p class="section-desc">
+            The concrete hardening already in place across transport, storage, and the device.
+          </p>
+        </div>
+
+        <div class="security-grid-8">
+          <div class="glass-card security-card">
+            <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>
+            <h3>SSL Database</h3>
+            <p>TiDB Cloud requires SSL/TLS encrypted handshakes. Plaintext database traffic is strictly rejected.</p>
+          </div>
+
+          <div class="glass-card security-card">
+            <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg></div>
+            <h3>HTTPS Transport</h3>
+            <p>All API exchanges, web assets, and mobile sync traffic travel exclusively over encrypted HTTPS.</p>
+          </div>
+
+          <div class="glass-card security-card">
+            <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg></div>
+            <h3>Salted Password Hashes</h3>
+            <p>User credentials hashed with cryptographic work factors. No plaintext credentials exist in storage.</p>
+          </div>
+
+          <div class="glass-card security-card">
+            <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></div>
+            <h3>Input Validation</h3>
+            <p>Every sensor field in <code class="font-mono">/api/ingest</code> is validated against type, nullability, and physical boundaries.</p>
+          </div>
+
+          <div class="glass-card security-card">
+            <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg></div>
+            <h3>Environment Isolation</h3>
+            <p>Database credentials, API tokens, and secret keys reside in environment variables, excluded from git.</p>
+          </div>
+
+          <div class="glass-card security-card">
+            <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></div>
+            <h3>Connection Pooling</h3>
+            <p>MySQL connections managed with recycled pool limits to prevent connection exhaustion during high-frequency telemetry.</p>
+          </div>
+
+          <div class="glass-card security-card">
+            <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg></div>
+            <h3>Health Check Endpoint</h3>
+            <p><a href="http://localhost:5000/api/health" target="_blank" rel="noopener noreferrer"><code class="font-mono">GET /api/health</code></a> on the backend API (Render) returns diagnostic status on database connectivity and model readiness (after any free-tier wake-up).</p>
+          </div>
+
+          <div class="glass-card security-card">
+            <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg></div>
+            <h3>ESP32 Exponential Backoff</h3>
+            <p>Hardware firmware retries failed HTTP requests with jitter and backoff to avoid flooding offline endpoints.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S9. PROJECT JOURNEY & ROADMAP
+         ========================================================================= -->
+    <section class="section-roadmap" id="roadmap">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">08 · Roadmap</span>
+          <h2 class="section-title">Project Milestones & Timeline</h2>
+          <p class="section-desc">
+            From cloud baseline in FYP I to hardware, mobile, and LSTM forecasting in FYP II.
+          </p>
+        </div>
+
+        <div class="timeline-phases">
+          <!-- Phase 1: FYP I -->
+          <div class="glass-card phase-column-card">
+            <div class="phase-header">
+              <div>
+                <span style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--accent-mint);">COMPLETED PHASE</span>
+                <h3 class="phase-title">FYP I: Architecture & Cloud Baseline</h3>
+              </div>
+              <span class="phase-status-badge badge-done">Done</span>
+            </div>
+
+            <div class="timeline-items-list">
+              <div class="tl-item">
+                <span class="tl-check-icon tl-check-done" aria-hidden="true">✓</span>
+                <div class="tl-info">
+                  <h4>Software Requirements & Design Specs</h4>
+                  <p>IEEE-830 compliant SRS and SDD specifications for 4-tier telemetry architecture.</p>
+                </div>
+              </div>
+              <div class="tl-item">
+                <span class="tl-check-icon tl-check-done" aria-hidden="true">✓</span>
+                <div class="tl-info">
+                  <h4>ML Formulation and Evaluation</h4>
+                  <p>Evaluated the Isolation Forest anomaly model on the project tank export.</p>
+                </div>
+              </div>
+              <div class="tl-item">
+                <span class="tl-check-icon tl-check-done" aria-hidden="true">✓</span>
+                <div class="tl-info">
+                  <h4>Backend Flask API &amp; Gunicorn WSGI (Render)</h4>
+                  <p>Engineered 7 core backend API endpoints with in-memory model inference on Render; the web portal is hosted separately on Azure.</p>
+                </div>
+              </div>
+              <div class="tl-item">
+                <span class="tl-check-icon tl-check-done" aria-hidden="true">✓</span>
+                <div class="tl-info">
+                  <h4>TiDB Cloud Setup (SSL-Only)</h4>
+                  <p>Normalized relational schema: sensor readings, alerts, pump commands, FCM tokens.</p>
+                </div>
+              </div>
+              <div class="tl-item">
+                <span class="tl-check-icon tl-check-done" aria-hidden="true">✓</span>
+                <div class="tl-info">
+                  <h4>Web Dashboard Implementation</h4>
+                  <p>8-page interface with Chart.js visualization, historical telemetry, and pump control.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Phase 2: FYP II -->
+          <div class="glass-card phase-column-card">
+            <div class="phase-header">
+              <div>
+                <span style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--secondary-blue);">CURRENT PHASE</span>
+                <h3 class="phase-title">FYP II: Hardware, Mobile & LSTM</h3>
+              </div>
+              <span class="phase-status-badge badge-in-progress">In Progress</span>
+            </div>
+
+            <div class="timeline-items-list">
+              <div class="tl-item">
+                <span class="tl-check-icon tl-check-done" aria-hidden="true">✓</span>
+                <div class="tl-info">
+                  <h4>ESP32 Node & Sensor Bench Calibration</h4>
+                  <p><strong>Done:</strong> JSN-SR04T, TDS, turbidity and DS18B20 wired to the prototype tank; readings recorded Sep–Oct 2026, sensor offline since 08 Oct 2026.</p>
+                </div>
+              </div>
+              <div class="tl-item">
+                <span class="tl-check-icon tl-check-done" aria-hidden="true">✓</span>
+                <div class="tl-info">
+                  <h4>Flutter Android Client & FCM Integration</h4>
+                  <p><strong>Done:</strong> Android application with push notification listener.</p>
+                </div>
+              </div>
+              <div class="tl-item">
+                <span class="tl-check-icon tl-check-planned" aria-hidden="true">○</span>
+                <div class="tl-info">
+                  <h4>Reconnect the Sensor Node</h4>
+                  <p><strong>Planned:</strong> Bring the ESP32 node back online so the demo replays live readings instead of the last real reading (08 Oct 2026).</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S10. TEAM & SUPERVISION
+         ========================================================================= -->
+    <section class="section-team" id="team">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">09 · Team</span>
+          <h2 class="section-title">The Engineers Behind AquaFlow</h2>
+          <p class="section-desc">
+            Department of Computer Science, COMSATS University Islamabad, Abbottabad Campus (BS Computer Science, Class of 2023–2027).
+          </p>
+        </div>
+
+        <div class="team-grid-3">
+          <!-- Member 1: Uzair Malik -->
+          <div class="glass-card team-member-card">
+            <div class="member-avatar">UM</div>
+            <h3 class="member-name">Uzair Malik</h3>
+            <div class="member-roll">SP23-BCS-065</div>
+            <div class="member-role-title">Web, Cloud Servers &amp; Machine Learning</div>
+            <p class="member-bio">
+              Built the full website (frontend + backend), the cloud servers (web portal on Azure, telemetry API on Render), and all machine learning: LSTM forecasting &amp; Isolation Forest anomaly detection on the project's own tank data.
+            </p>
+            <div class="member-links">
+              <!-- Audit P0-2: real GitHub profile (confirmed: github.com/uzaairmalik),
+                   not a href="#" modal trigger. -->
+              <a href="https://github.com/uzaairmalik" class="member-link-btn" aria-label="Uzair Malik on GitHub" target="_blank" rel="noopener noreferrer">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
+              </a>
+              <a href="mailto:contact@example.com" class="member-link-btn" aria-label="Email the AquaFlow team">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- Member 2: Usman Ali Khan -->
+          <div class="glass-card team-member-card">
+            <div class="member-avatar">UA</div>
+            <h3 class="member-name">Usman Ali Khan</h3>
+            <div class="member-roll">SP23-BCS-064</div>
+            <div class="member-role-title">IoT & ESP32 Hardware Integration</div>
+            <p class="member-bio">
+              Engineered sensor signal conditioning for JSN-SR04T sonar, analog TDS, turbidity voltage, DS18B20 1-wire temperature bus, and pump-command handling in firmware.
+            </p>
+            <div class="member-links">
+              <a href="mailto:contact@example.com" class="member-link-btn" aria-label="Email the AquaFlow team">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- Member 3: Syed Faraz Ahmad Shah -->
+          <div class="glass-card team-member-card">
+            <div class="member-avatar">SF</div>
+            <h3 class="member-name">Syed Faraz Ahmad Shah</h3>
+            <div class="member-roll">SP23-BCS-062</div>
+            <div class="member-role-title">Flutter Android Application & FCM</div>
+            <p class="member-bio">
+              Constructed the native Flutter mobile client for Android devices, integrating Firebase Cloud Messaging push handlers and intuitive pump state switches.
+            </p>
+            <div class="member-links">
+              <a href="mailto:contact@example.com" class="member-link-btn" aria-label="Email the AquaFlow team">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Supervisor Card -->
+        <div class="glass-card supervisor-card">
+          <div class="supervisor-avatar">AI</div>
+          <div class="supervisor-details">
+            <span style="font-family: var(--font-mono); font-size: 0.78rem; text-transform: uppercase; color: var(--primary-aqua); letter-spacing: 0.08em;">Academic Guidance</span>
+            <h3>Ms. Ayesha Irshad</h3>
+            <div class="supervisor-title">Project Supervisor & Lecturer in Computer Science</div>
+            <p class="supervisor-affil">
+              Department of Computer Science, COMSATS University Islamabad, Abbottabad Campus. Providing architectural oversight on ML validation, software quality assurance, and system feasibility.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         S11. PROJECT RESOURCES & DELIVERABLES
+         ========================================================================= -->
+    <section class="section-resources" id="resources">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">10 · Resources</span>
+          <h2 class="section-title">Academic & Technical Deliverables</h2>
+          <p class="section-desc">
+            Specifications, slides, video, and source — available on request from the authors. Nothing is linked here until the real document exists.
+          </p>
+        </div>
+
+        <div class="resources-grid">
+          <!-- SRS — Audit P0-2: no SRS file exists in the repo, so this is
+               an honest non-link card, not a href="#" that opens a modal
+               pretending the document is here. -->
+          <div class="glass-card resource-item-card">
+            <div class="resource-icon-wrap"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></div>
+            <div class="resource-details">
+              <h3>Software Requirements (SRS)</h3>
+              <p>IEEE-830 compliant specification</p>
+              <a href="mailto:contact@example.com?subject=AquaFlow%20SRS%20Request" class="resource-request-link">Request a copy →</a>
+            </div>
+            <span class="resource-badge-action">On request</span>
+          </div>
+
+          <!-- SDD — Audit P0-2: honest non-link card (see SRS note). -->
+          <div class="glass-card resource-item-card">
+            <div class="resource-icon-wrap"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></div>
+            <div class="resource-details">
+              <h3>Software Design (SDD)</h3>
+              <p>4-tier architectural blueprints</p>
+              <a href="mailto:contact@example.com?subject=AquaFlow%20SDD%20Request" class="resource-request-link">Request a copy →</a>
+            </div>
+            <span class="resource-badge-action">On request</span>
+          </div>
+
+          <!-- Slides — Audit P0-2: honest non-link card (see SRS note). -->
+          <div class="glass-card resource-item-card">
+            <div class="resource-icon-wrap"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="20" x2="12" y2="10"></line><line x1="18" y1="20" x2="18" y2="4"></line><line x1="6" y1="20" x2="6" y2="16"></line></svg></div>
+            <div class="resource-details">
+              <h3>Defence Presentation Deck</h3>
+              <p>Evaluation committee slides</p>
+              <a href="mailto:contact@example.com?subject=AquaFlow%20Defence%20Deck%20Request" class="resource-request-link">Request a copy →</a>
+            </div>
+            <span class="resource-badge-action">On request</span>
+          </div>
+
+          <!-- Video Demo — Audit P0-2: honest non-link card (see SRS note). -->
+          <div class="glass-card resource-item-card">
+            <div class="resource-icon-wrap"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg></div>
+            <div class="resource-details">
+              <h3>Hardware Video Demo</h3>
+              <p>Working prototype demonstration</p>
+              <a href="mailto:contact@example.com?subject=AquaFlow%20Hardware%20Video%20Request" class="resource-request-link">Request a copy →</a>
+            </div>
+            <span class="resource-badge-action">On request</span>
+          </div>
+
+          <!-- GitHub Repo (Private Academic) — Audit P0-2: was already
+               labelled "On Request" but still a href="#" link; now a
+               non-link card. The web repo is private (uzaairmalik/AquaFlowWeb);
+               access is granted on request, not via a dead link. -->
+          <div class="glass-card resource-item-card">
+            <div class="resource-icon-wrap"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg></div>
+            <div class="resource-details">
+              <h3>Source Code Repository</h3>
+              <p>Private academic repository</p>
+              <a href="mailto:contact@example.com?subject=AquaFlow%20Repository%20Access%20Request" class="resource-request-link">Request access →</a>
+            </div>
+            <span class="resource-badge-action resource-badge-warn">On request</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================================
+       S12. FOOTER
+       ========================================================================= -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top-row">
+        <div class="footer-col-brand">
+          <div class="logo-wrapper">
+            <svg class="logo-drop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" fill="#22D3EE" stroke="#22D3EE"/>
+            </svg>
+            <span>AquaFlow</span>
+          </div>
+          <p>
+            Smart Water Tank Monitoring System — Final Year Project (2023–2027), Department of Computer Science, COMSATS University Islamabad, Abbottabad Campus.
+          </p>
+        </div>
+
+        <div class="footer-col-links">
+          <h3 class="footer-heading">Navigation</h3>
+          <ul class="footer-nav-list">
+            <li><a href="#hero">Overview</a></li>
+            <li><a href="#problem">Problem</a></li>
+            <li><a href="#solution">Solution</a></li>
+            <li><a href="#demo">Demo</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col-links">
+          <h3 class="footer-heading">Deep Dives</h3>
+          <ul class="footer-nav-list">
+            <li><a href="#architecture">Architecture</a></li>
+            <li><a href="#intelligence">Machine Learning</a></li>
+            <li><a href="#security">Security & Reliability</a></li>
+            <li><a href="#team">Team</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col-links">
+          <h3 class="footer-heading">Supervision</h3>
+          <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 8px;">
+            Supervised by <strong>Ms. Ayesha Irshad</strong>
+          </p>
+          <p style="font-size: 0.82rem; color: var(--text-dim); margin-bottom: 12px;">
+            COMSATS University Islamabad, Abbottabad Campus
+          </p>
+          <a href="mailto:contact@example.com" class="btn btn-secondary btn-sm footer-mail-btn">
+            contact@example.com
+          </a>
+        </div>
+      </div>
+
+      <div class="footer-bottom-row">
+        <div>&copy; 2023–2027 AquaFlow Engineering Team. All rights reserved. Demonstrated as a functional student prototype.</div>
+        <div>BS Computer Science Final Year Project</div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Core Showcase Scripts -->
+  <!-- tank3d.js loads Three.js itself (non-blocking, 8 s timeout) and only
+       swaps the CSS tank for the 3D one when WebGL + the CDN both work. -->
+  <script defer src="js/tank3d.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>

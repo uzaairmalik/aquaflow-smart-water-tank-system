@@ -1,0 +1,12 @@
+Flask
+flask-cors
+flask-login
+flask-wtf
+WTForms
+Werkzeug
+itsdangerous
+requests
+urllib3
+python-dotenv
+gunicorn
+# Tests only: pytest

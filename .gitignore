@@ -1,0 +1,17 @@
+.env
+*.env
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+*.log
+.DS_Store
+settings.json
+*.key
+*.pem
+credentials*.json
+service-account*.json
+users.json
+revoked_tokens.json

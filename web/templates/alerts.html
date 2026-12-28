@@ -1,0 +1,593 @@
+{% extends "base.html" %}
+{% block title %}Alerts · AquaFlow{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Alerts Specialized Styles */
+    .alerts-hero-banner {
+        background: linear-gradient(135deg, rgba(239, 68, 68, 0.12) 0%, rgba(245, 158, 11, 0.08) 100%);
+        border: 1px solid rgba(248, 113, 113, 0.28);
+        border-radius: 20px;
+        padding: 24px;
+        margin-bottom: 22px;
+        backdrop-filter: blur(12px);
+    }
+    .alerts-hero-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+    .alerts-hero-title {
+        margin: 0 0 6px 0;
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.02em;
+    }
+    .alerts-hero-sub {
+        margin: 0;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.86rem;
+        max-width: 680px;
+        line-height: 1.5;
+    }
+    .alerts-hero-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    /* .btn-test-chime / .btn-test-anomaly removed with their buttons. */
+
+    /* Channel Status Strip */
+    .alerts-channel-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+    @media (max-width: 900px) {
+        .alerts-channel-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 500px) {
+        .alerts-channel-strip { grid-template-columns: 1fr; }
+    }
+    .alerts-channel-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 16px;
+        padding: 14px 16px;
+        backdrop-filter: blur(12px);
+    }
+    .alerts-channel-card small {
+        display: block;
+        font-size: 0.70rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+        margin-bottom: 4px;
+    }
+    .alerts-channel-card strong {
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .alerts-channel-card span.sub {
+        display: block;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+
+    /* Filter Bar */
+    .alerts-filter-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+    .alerts-filter-pills {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .filter-pill {
+        padding: 8px 16px;
+        border-radius: 9999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(15, 23, 42, 0.5);
+        color: var(--text-secondary, #94a3b8);
+        transition: all 0.2s ease;
+    }
+    .filter-pill:hover,
+    .filter-pill.is-active {
+        background: rgba(14, 165, 233, 0.18);
+        border-color: rgba(56, 189, 248, 0.5);
+        color: #38bdf8;
+    }
+    .filter-pill.is-active-crit {
+        background: rgba(239, 68, 68, 0.18);
+        border-color: rgba(248, 113, 113, 0.5);
+        color: #f87171;
+    }
+    .filter-pill.is-active-warn {
+        background: rgba(245, 158, 11, 0.18);
+        border-color: rgba(251, 191, 36, 0.5);
+        color: #fbbf24;
+    }
+
+    /* Feed Card & Items */
+    .alerts-feed-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 24px;
+        backdrop-filter: blur(12px);
+        margin-bottom: 24px;
+    }
+    .alerts-feed-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 18px;
+    }
+    .alerts-feed-head h3 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .alerts-feed-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .alert-entry {
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        padding: 16px 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .alert-entry:hover {
+        transform: translateY(-2px);
+        border-color: rgba(56, 189, 248, 0.35);
+    }
+    .alert-entry.is-critical {
+        border-left: 4px solid #ef4444;
+        background: linear-gradient(90deg, rgba(239, 68, 68, 0.08) 0%, rgba(15, 23, 42, 0.55) 100%);
+    }
+    .alert-entry.is-warning {
+        border-left: 4px solid #f59e0b;
+        background: linear-gradient(90deg, rgba(245, 158, 11, 0.08) 0%, rgba(15, 23, 42, 0.55) 100%);
+    }
+    .alert-entry.is-info {
+        border-left: 4px solid #0ea5e9;
+    }
+    .alert-entry-left {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        flex: 1;
+        min-width: 260px;
+    }
+    .alert-icon-box {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .alert-entry-text strong {
+        display: block;
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        margin-bottom: 4px;
+    }
+    .alert-entry-text p {
+        margin: 0 0 6px 0;
+        font-size: 0.82rem;
+        color: var(--text-secondary, #94a3b8);
+        line-height: 1.4;
+    }
+    .alert-entry-meta {
+        display: flex;
+        gap: 12px;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+    }
+    .alert-entry-meta span {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .btn-ack {
+        padding: 7px 14px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: var(--text-primary, #fff);
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .btn-ack:hover {
+        background: rgba(14, 165, 233, 0.2);
+        border-color: #38bdf8;
+        color: #38bdf8;
+    }
+
+    /* Threshold Config Section */
+    .alerts-threshold-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 24px;
+        backdrop-filter: blur(12px);
+    }
+    .alerts-threshold-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-top: 16px;
+    }
+    @media (max-width: 900px) {
+        .alerts-threshold-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 500px) {
+        .alerts-threshold-grid { grid-template-columns: 1fr; }
+    }
+    .threshold-box {
+        background: rgba(15, 23, 42, 0.5);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 14px;
+    }
+    .threshold-box label {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+        margin-bottom: 6px;
+    }
+    .threshold-input-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .threshold-input-wrap input {
+        width: 100%;
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        background: rgba(15, 23, 42, 0.8);
+        color: var(--text-primary, #fff);
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.95rem;
+        font-weight: 700;
+    }
+    /* Light Theme Overrides for Alerts Hub */
+    [data-theme="light"] .alerts-hero-banner {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .alerts-hero-title {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .alerts-hero-sub {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .alerts-channel-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+    }
+    [data-theme="light"] .alerts-channel-card small {
+        color: #64748B !important;
+    }
+    [data-theme="light"] .alerts-channel-card strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .alerts-channel-card span.sub {
+        color: #0284C7 !important;
+    }
+    [data-theme="light"] .filter-pill {
+        background: #F1F5F9 !important;
+        border: 1px solid #CBD5E1 !important;
+        color: #475569 !important;
+    }
+    [data-theme="light"] .filter-pill:hover,
+    [data-theme="light"] .filter-pill.is-active {
+        background: #E0F2FE !important;
+        border-color: #0284C7 !important;
+        color: #0284C7 !important;
+    }
+    [data-theme="light"] .filter-pill.is-active-crit {
+        background: #FEE2E2 !important;
+        border-color: #EF4444 !important;
+        color: #B91C1C !important;
+    }
+    [data-theme="light"] .filter-pill.is-active-warn {
+        background: #FEF3C7 !important;
+        border-color: #F59E0B !important;
+        color: #B45309 !important;
+    }
+    [data-theme="light"] .alerts-feed-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .alerts-feed-head h3 {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .alert-entry {
+        background: #F8FAFC !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    [data-theme="light"] .alert-entry.is-critical {
+        border-left: 4px solid #EF4444 !important;
+        background: #FEF2F2 !important;
+    }
+    [data-theme="light"] .alert-entry.is-warning {
+        border-left: 4px solid #F59E0B !important;
+        background: #FFFBEB !important;
+    }
+    [data-theme="light"] .alert-entry.is-info {
+        border-left: 4px solid #0EA5E9 !important;
+        background: #F0F9FF !important;
+    }
+    [data-theme="light"] .alert-entry-text strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .alert-entry-text p {
+        color: #334155 !important;
+    }
+    [data-theme="light"] .alert-entry-meta {
+        color: #64748B !important;
+    }
+    [data-theme="light"] .btn-ack {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .btn-ack:hover {
+        background: #E0F2FE !important;
+        color: #0284C7 !important;
+        border-color: #0284C7 !important;
+    }
+    [data-theme="light"] .alerts-threshold-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .alerts-threshold-card h3 {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .threshold-box {
+        background: #F8FAFC !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    [data-theme="light"] .threshold-box label {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .threshold-input-wrap input {
+        background: #FFFFFF !important;
+        border: 1.5px solid #CBD5E1 !important;
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .threshold-input-wrap span.unit {
+        color: #475569 !important;
+    }
+
+    /* Perfection pass 2026-12-11 (portal worker): AA light-theme variants
+       for JS-painted status colours (inline colours serialise as rgb()),
+       44px targets, visible focus, reduced motion. Ratios on white:
+       amber #92400e 7.09, red #b91c1c 6.47, green #047857 5.48,
+       sky #0369a1 5.93, cyan #0e7490 5.36, neutral #475569 7.58. */
+    [data-theme="light"] [style*="rgb(251, 191, 36)"] { color: #92400e !important; }
+    [data-theme="light"] [style*="rgb(248, 113, 113)"] { color: #b91c1c !important; }
+    [data-theme="light"] [style*="rgb(52, 211, 153)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(56, 189, 248)"] { color: #0369a1 !important; }
+    [data-theme="light"] [style*="rgb(34, 211, 238)"] { color: #0e7490 !important; }
+    [data-theme="light"] [style*="rgb(148, 163, 184)"] { color: #475569 !important; }
+    [data-theme="light"] [style*="rgb(16, 185, 129)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(239, 68, 68)"] { color: #b91c1c !important; }
+    button, [role="button"], a.btn, input, select { min-height: 44px; }
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    select:focus-visible, [tabindex]:focus-visible {
+        outline: 3px solid #38bdf8; outline-offset: 2px;
+    }
+    [data-theme="light"] button:focus-visible, [data-theme="light"] a:focus-visible,
+    [data-theme="light"] input:focus-visible, [data-theme="light"] select:focus-visible,
+    [data-theme="light"] [tabindex]:focus-visible { outline-color: #0369a1; }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+    @media (max-width: 480px) { .chart-container { height: 220px !important; } }
+
+
+    /* Delete button had no styles anywhere in the portal sheets */
+    .btn-del-alert { padding: 8px 14px; border-radius: 10px; min-height: 44px;
+        background: transparent; border: 1px solid rgba(248,113,113,0.45);
+        color: #f87171; font-size: 0.76rem; font-weight: 700; cursor: pointer; }
+    .btn-del-alert:hover { background: rgba(239,68,68,0.16); color: #fca5a5; }
+    [data-theme="light"] .btn-del-alert { color: #b91c1c; border-color: #fca5a5; }
+    [data-theme="light"] .btn-del-alert:hover { background: #fef2f2; color: #991b1b; }
+    .btn-ack { min-height: 44px; }
+    .btn-ack:disabled { opacity: 0.65; cursor: default; }
+    .filter-pill { min-height: 44px; }
+    /* #0284c7 on white was 4.10:1 — deepen */
+    [data-theme="light"] .alerts-channel-card span.sub { color: #0369a1 !important; }
+    [data-theme="light"] .btn-ack:hover { color: #0369a1 !important; border-color: #0369a1 !important; }
+    [data-theme="light"] .alerts-channel-card strong span { color: #475569 !important; }
+    .alerts-channel-card small, .alert-entry-meta { font-size: 0.75rem; }
+    @media (max-width: 480px) {
+        .alert-entry-left { min-width: 0; }
+        .alerts-hero-banner, .alerts-feed-card, .alerts-threshold-card { padding: 18px; }
+        .alerts-feed-head { flex-wrap: wrap; gap: 6px; }
+    }
+
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="alerts-page">
+    {% include 'components/portal_nav.html' %}
+
+    <!-- Alerts & Safety Center -->
+    <section class="alerts-hero-banner" aria-label="Alerts and safety">
+        <div class="alerts-hero-row">
+            <div>
+                <h2 class="alerts-hero-title">Alerts &amp; Safety Center</h2>
+                <p class="alerts-hero-sub">Threshold-breach alerts from recorded readings, with the safety limits that trigger them. Each alert shows its own reading date. Dismissed alerts stay dismissed.</p>
+            </div>
+            <!-- Alert sound controls (Dec 2026): a pleasant chime plays
+                 once when a NEW alert arrives (after the first tap/click
+                 anywhere, per browser autoplay rules). Toggle persists
+                 in localStorage; Test sound plays it on demand for the
+                 demo. The old fake-alert preview button stays removed. -->
+            <div class="alerts-hero-actions" role="group" aria-label="Alert sound controls">
+                <button type="button" class="btn btn-secondary btn-sm" id="alertSoundToggle" data-alert-sound-toggle aria-pressed="true" aria-label="Toggle alert sound" style="padding: 8px 14px; font-size: 0.8rem; min-height: 44px;">
+                    <span aria-hidden="true">&#128276;</span> <span data-alert-sound-label>Sound on</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnTestAlertSound" data-alert-sound-test aria-label="Play a test alert sound" style="padding: 8px 14px; font-size: 0.8rem; min-height: 44px;">
+                    &#9654; Test sound
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Filter Bar -->
+    <div class="alerts-filter-row">
+        <div class="alerts-filter-pills" role="group" aria-label="Filter alerts by severity">
+            <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true" id="pillAll">All Incidents (<span id="countAll">—</span>)</button>
+            <button type="button" class="filter-pill" data-filter="critical" aria-pressed="false" id="pillCrit">Critical (<span id="countCrit">—</span>)</button>
+            <button type="button" class="filter-pill" data-filter="warning" aria-pressed="false" id="pillWarn">Warnings (<span id="countWarn">—</span>)</button>
+            <button type="button" class="filter-pill" data-filter="info" aria-pressed="false" id="pillInfo">Info (<span id="countInfo">—</span>)</button>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnMarkAllRead" disabled aria-disabled="true" style="padding: 8px 14px; font-size: 0.8rem;" title="Mark every alert as seen">
+                &#10003; Mark All as Read
+            </button>
+            <!-- "Clear Seen Alerts" removed: it deleted read alerts.
+                 "Mark All as Read" stays. -->
+            <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshAlerts" style="padding: 8px 14px; font-size: 0.8rem;">
+                &#8635; Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Alert Feed & Incident Log -->
+    <section class="alerts-feed-card" aria-label="Alert feed">
+        <div class="alerts-feed-head">
+            <h3>Alert feed</h3>
+            <span id="alertCountBadge" style="font-size: 0.76rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">Loading alerts…</span>
+        </div>
+        <p id="alertsStaleExplainer" class="portal-panel-sub" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;margin:0 0 10px;">If the Render backend is waking from sleep, last known alerts are shown first and labelled stale — the feed refreshes automatically, and nothing stale is presented as live. This web app is hosted on Azure.</p>
+        <div class="alerts-feed-list" id="alertFeed">
+            <div style="text-align:center;padding:36px 16px;color:var(--text-secondary,#94a3b8);"><p style="margin:0 0 6px;font-size:1rem;font-weight:700;">Loading alerts…</p><small>Fetching the latest alert stream.</small></div>
+        </div>
+    </section>
+
+    <!-- Multi-Channel Notification Health Strip -->
+    <section class="alerts-channel-strip" aria-label="Notification channels (configured)">
+        <h3 class="portal-section-title" style="grid-column:1/-1;margin:0;font-size:1rem;">How alerts reach you</h3>
+        <article class="alerts-channel-card">
+            <small>Alert Sound</small>
+            <strong><span style="color: #94a3b8;">●</span> <span id="alertSoundChannelState">On — pleasant chime</span></strong>
+            <span class="sub">Soft chime once for a new alert, in this browser</span>
+        </article>
+        <article class="alerts-channel-card">
+            <small>Phone Notifications</small>
+            <strong><span style="color: #94a3b8;">●</span> Configured</strong>
+            <span class="sub">FCM dispatch to the mobile app (handset delivery not demonstrated)</span>
+        </article>
+        <article class="alerts-channel-card">
+            <small>Smart Check System</small>
+            <strong><span style="color: #94a3b8;">●</span> Envelope check</strong>
+            <span class="sub">Flags readings outside the safety envelope</span>
+        </article>
+        <article class="alerts-channel-card">
+            <small>Automatic Pump Safety Switch</small>
+            <strong><span style="color: #94a3b8;">●</span> Interlocked</strong>
+            <span class="sub">Stops the pump at low-water / tank-full limits</span>
+        </article>
+    </section>
+
+    <!-- Safety Threshold Configuration -->
+    <section class="alerts-threshold-card" aria-label="Safety limits">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <h3 style="margin: 0 0 4px 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary, #fff);">Safety Limits</h3>
+                <small style="color: var(--text-secondary, #94a3b8);">Crossing a limit raises an alert; low-water and tank-full limits also stop the pump. Envelope defaults: level 20–85%, TDS 450 ppm, turbidity 5 NTU, temperature above 45°C (envelope-only, not editable here). A different value in a box is your saved limit, not the envelope.</small>
+            </div>
+            <button type="button" class="btn btn-primary" id="saveThresholds" style="padding: 8px 18px; font-size: 0.82rem;">
+                Save Safety Limits
+            </button>
+        </div>
+        <div class="alerts-threshold-grid">
+            <div class="threshold-box">
+                <label for="tdsThreshold">TDS Warning (dissolved solids)</label>
+                <div class="threshold-input-wrap">
+                    <input type="number" id="tdsThreshold" value="{{ settings.tdsThreshold or 450 }}" min="50" max="2000" inputmode="numeric" aria-describedby="tdsThresholdHint">
+                    <span class="unit">ppm</span>
+                </div>
+                <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);" id="tdsThresholdHint">Alert above this TDS level — envelope default 450 ppm (WHO guideline &lt; 500 ppm). A different value is your saved limit.</small>
+            </div>
+            <div class="threshold-box">
+                <label for="levelThreshold">Low-Water Pump Cutoff</label>
+                <div class="threshold-input-wrap">
+                    <input type="number" id="levelThreshold" value="{{ settings.lowLevelThreshold or 20 }}" min="5" max="50">
+                    <span class="unit">%</span>
+                </div>
+                <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">Stops the pump from running dry and burning out — envelope default 20% (level envelope 20–85%)</small>
+            </div>
+            <div class="threshold-box">
+                <label for="overflowThreshold">Tank-Full Limit</label>
+                <div class="threshold-input-wrap">
+                    <input type="number" id="overflowThreshold" value="{{ settings.overflowThreshold or 85 }}" min="60" max="100">
+                    <span class="unit">%</span>
+                </div>
+                <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">Pump stops automatically at this level — envelope default 85% (level envelope 20–85%)</small>
+            </div>
+            <div class="threshold-box">
+                <label for="turbidityThreshold">Max Water Cloudiness</label>
+                <div class="threshold-input-wrap">
+                    <input type="number" id="turbidityThreshold" value="{{ settings.turbidityThreshold or 5.0 }}" min="1" max="100" step="0.5">
+                    <span class="unit">NTU</span>
+                </div>
+                <!-- Dec 3 fix 12: canonical band is cloudy at ≥ 5 NTU
+                     (WHO < 5 NTU, envelope < 5 NTU) — the old 10 NTU
+                     fallback is gone. This limit matches the envelope. -->
+                <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">Alert threshold — envelope default 5 NTU: cloudy at &ge; 5 NTU (WHO guideline &lt; 5 NTU). A different value is your saved limit.</small>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>
+{% endblock %}

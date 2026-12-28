@@ -1,0 +1,248 @@
+{
+  "cleaning": {
+    "raw_rows": 9594,
+    "dedup_rows": 9593,
+    "duplicate_timestamps": 1,
+    "negative_temperature_rows_raw": 429,
+    "template_rows_kept_and_disclosed": 23,
+    "level_outside_0_100": 0,
+    "predicted_level_corr_with_level": 0.999966
+  },
+  "sessions_rows": {
+    "0": 1473,
+    "1": 856,
+    "2": 697,
+    "3": 2817,
+    "4": 2082,
+    "5": 1296,
+    "6": 372
+  },
+  "horizon_counts": {
+    "30": {
+      "train": 292,
+      "val": 422,
+      "test": 344
+    },
+    "60": {
+      "train": 202,
+      "val": 392,
+      "test": 284
+    }
+  },
+  "jitter_chosen_on_validation": {
+    "h30_histgb_abs": 0.01,
+    "h30_rf": 0.05,
+    "h60_histgb_abs": 0.01,
+    "h60_rf": 0.05
+  },
+  "headline_rmse": {
+    "30": 16.5315,
+    "60": 15.4205
+  },
+  "dr_ensemble_curve_rmse": {
+    "30": {
+      "1": 18.53,
+      "2": 16.589,
+      "3": 14.931,
+      "5": 13.594,
+      "10": 12.555,
+      "15": 13.672,
+      "20": 13.84,
+      "30": 13.947
+    },
+    "60": {
+      "1": 18.119,
+      "2": 13.586,
+      "3": 12.009,
+      "5": 12.608,
+      "10": 13.136,
+      "15": 13.3,
+      "20": 13.633,
+      "30": 13.912
+    }
+  },
+  "conformal": {
+    "30": {
+      "method": "split-conformal absolute-residual (NOT round-4 CQR)",
+      "model": "histgb",
+      "target_coverage": 0.9,
+      "half_width_level_points": 36.02034,
+      "mean_width_level_points": 72.04068,
+      "test_coverage_measured": 0.97093,
+      "n_val": 422,
+      "n_test": 344
+    },
+    "60": {
+      "method": "split-conformal absolute-residual (NOT round-4 CQR)",
+      "model": "rf",
+      "target_coverage": 0.9,
+      "half_width_level_points": 41.02495,
+      "mean_width_level_points": 82.049899,
+      "test_coverage_measured": 0.985915,
+      "n_val": 392,
+      "n_test": 284
+    }
+  },
+  "isolation_forest": {
+    "protocol": "sessions 0-3 train (5803 windows), 4-6 test (3720); features water_level,temperature,tds,turbidity,pump_status; windows from df (negative temperatures retained); scaler fit on train only; IsolationForest(200 trees, contamination=0.05, random_state=42); flagged = score < 0",
+    "train_rows": 5803,
+    "test_rows": 3720,
+    "flagged_score_below_0": 392,
+    "flagged_pct": 10.54,
+    "score_min": -0.1161,
+    "score_median": 0.101,
+    "score_max": 0.1712,
+    "accuracy": "NOT COMPUTABLE - no ground-truth anomaly labels in domestic data"
+  },
+  "envelope": {
+    "test_rows": 3720,
+    "if_flagged": 392,
+    "if_flag_rate": 0.1054,
+    "envelope_flagged": 218,
+    "envelope_flag_rate": 0.0586,
+    "both_flagged": 22,
+    "either_flagged": 588
+  },
+  "synthetic_fault_injection": {
+    "protocol": "Isolation Forest test windows, n=3720",
+    "n_injected_synthetic": 300,
+    "if": {
+      "detection_rate_injected_synthetic": 0.62,
+      "false_flag_rate_clean": 0.1067
+    },
+    "envelope": {
+      "detection_rate_injected_synthetic": 0.8,
+      "false_flag_rate_clean": 0.0599
+    },
+    "or": {
+      "detection_rate_injected_synthetic": 0.8167,
+      "false_flag_rate_clean": 0.1605
+    },
+    "and": {
+      "detection_rate_injected_synthetic": 0.6033,
+      "false_flag_rate_clean": 0.0061
+    },
+    "note": "Synthetic labels only - not real anomaly accuracy"
+  },
+  "results": [
+    {
+      "Horizon": "~9 sec",
+      "Model": "Persistence (baseline)",
+      "RMSE": 0.337034,
+      "Skill vs persistence": 0.0,
+      "Verdict": "Baseline",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "~9 sec",
+      "Model": "Damped persistence (k=0.70)",
+      "RMSE": 0.217396,
+      "Skill vs persistence": 0.583942,
+      "Verdict": "Live system baseline",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "~9 sec",
+      "Model": "Linear Regression",
+      "RMSE": 2.48372,
+      "Skill vs persistence": -53.307236,
+      "Verdict": "Failed - regime shift",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "~9 sec",
+      "Model": "LSTM (5 seeds, recorded)",
+      "RMSE": null,
+      "Skill vs persistence": -277.26,
+      "Verdict": "Unstable - not deployed",
+      "Source": "recorded result, not rerun here"
+    },
+    {
+      "Horizon": "30 min",
+      "Model": "Persistence",
+      "RMSE": 30.308481,
+      "Skill vs persistence": 0.0,
+      "Verdict": "Baseline",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "30 min",
+      "Model": "Damped (meanrev, a=0.85)",
+      "RMSE": 29.065716,
+      "Skill vs persistence": 0.080326,
+      "Verdict": "Chosen on validation",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "60 min",
+      "Model": "Persistence",
+      "RMSE": 36.752446,
+      "Skill vs persistence": 0.0,
+      "Verdict": "Baseline",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "60 min",
+      "Model": "Damped (meanrev, a=0.75)",
+      "RMSE": 25.090923,
+      "Skill vs persistence": 0.53392,
+      "Verdict": "Chosen on validation",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "30 min",
+      "Model": "HistGB abs + jitter0.01 (5-seed)",
+      "RMSE": 16.531531,
+      "Skill vs persistence": 0.702493,
+      "Verdict": "Headline (30 min)",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "60 min",
+      "Model": "HistGB abs + jitter0.01 (5-seed)",
+      "RMSE": 16.720185,
+      "Skill vs persistence": 0.793029,
+      "Verdict": "Research result",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "30 min",
+      "Model": "Random Forest + jitter0.05 (5-seed)",
+      "RMSE": 18.930692,
+      "Skill vs persistence": 0.609874,
+      "Verdict": "Research result",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "60 min",
+      "Model": "Random Forest + jitter0.05 (5-seed)",
+      "RMSE": 15.420544,
+      "Skill vs persistence": 0.823954,
+      "Verdict": "Headline (60 min)",
+      "Source": "rerun here"
+    },
+    {
+      "Horizon": "30 min",
+      "Model": "DR pretrain+finetune (30-seed ensemble)",
+      "RMSE": 13.947425,
+      "Skill vs persistence": 0.788232,
+      "Verdict": "Research only - not deployed",
+      "Source": "rerun here (synthetic pretraining)"
+    },
+    {
+      "Horizon": "60 min",
+      "Model": "DR pretrain+finetune (30-seed ensemble)",
+      "RMSE": 13.912074,
+      "Skill vs persistence": 0.856712,
+      "Verdict": "Research only - not deployed",
+      "Source": "rerun here (synthetic pretraining)"
+    }
+  ],
+  "runtime_seconds": 82.8,
+  "versions": {
+    "python": "3.12.3",
+    "sklearn": "1.10.0",
+    "pandas": "3.1.2",
+    "numpy": "2.5.5"
+  }
+}

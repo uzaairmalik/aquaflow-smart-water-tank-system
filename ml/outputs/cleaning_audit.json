@@ -1,0 +1,9 @@
+{
+  "raw_rows": 9594,
+  "dedup_rows": 9593,
+  "duplicate_timestamps": 1,
+  "negative_temperature_rows_raw": 429,
+  "template_rows_kept_and_disclosed": 23,
+  "level_outside_0_100": 0,
+  "predicted_level_corr_with_level": 0.999966
+}

@@ -1,0 +1,83 @@
+<header class="header">
+    <div class="header-shell">
+        <!-- 2026-12-03: inside the portal the logo must stay in the portal:
+             it used to link to the public landing page (url_for('home')),
+             exiting the portal. It now goes to the Dashboard. The public
+             showcase has its own header and is untouched. -->
+        <a href="{{ url_for('dashboard') }}" class="topbar-brand" aria-label="AquaFlow dashboard">
+            <span class="topbar-logo" aria-hidden="true">
+                <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12Z"/><path d="M8.5 14.5c.7 1.5 1.9 2.3 3.5 2.3"/></svg>
+            </span>
+            <span class="topbar-brand-copy"><strong><i>Aqua</i>Flow</strong><small>Smart Tank FYP</small></span>
+        </a>
+
+        <div class="header-actions">
+            <details class="system-status-menu">
+                <summary class="header-icon-btn" aria-label="View system connection status" aria-haspopup="true" title="System connection status">
+                    <span class="header-health-dot is-checking" id="headerHealthDot" aria-hidden="true"></span>
+                    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17h16M6 13h12M8 9h8M10 5h4"/></svg>
+                </summary>
+                <div class="topbar-popover status-popover">
+                    <div class="popover-heading"><strong>System status</strong><small id="headerHealthLabel">Checking connections</small></div>
+                    <div class="status-strip" aria-label="System status">
+                        <span class="status-chip is-checking" id="cloudStatusChip"><i aria-hidden="true"></i><span>Cloud Checking</span></span>
+                        <span class="status-chip is-checking" id="esp32StatusChip"><i aria-hidden="true"></i><span>ESP32 Checking</span></span>
+                        <span class="status-chip is-checking" id="mlStatusChip"><i aria-hidden="true"></i><span>ML Checking</span></span>
+                        <span class="status-chip is-checking" id="dbStatusChip"><i aria-hidden="true"></i><span>Database Checking</span></span>
+                        <!-- 2026-12-03: this chip showed the current wall-clock
+                             time every second under the label "Last Sync" — it
+                             was never a data sync. It now honestly reads
+                             "Page opened HH:MM PKT" and is set once, when the
+                             page loads (app.js paintPageOpenedTime). -->
+                        <span class="status-chip sync-chip">Page opened <b id="pageOpenedTime">--:-- PKT</b></span>
+                    </div>
+                </div>
+            </details>
+
+            <!-- Initial state matches the dark default; app.js applyTheme() syncs
+                 icon/label/aria-pressed to the actual pre-paint theme on load. -->
+            <button id="themeToggle" class="header-icon-btn theme-toggle-btn" type="button" aria-label="Switch to light theme" aria-pressed="true" title="Switch to light theme">
+                <svg id="themeIcon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+                <span id="themeLabel" class="sr-only">Light</span>
+            </button>
+
+            <a href="{{ url_for('alerts_page') }}" class="header-icon-btn notification-btn" aria-label="View alerts" title="Alerts">
+                <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                <span class="notification-badge" id="headerAlertCount" aria-hidden="true">…</span>
+            </a>
+
+            <details class="user-menu">
+                <summary class="user-menu-trigger" aria-haspopup="true" aria-label="Account menu" title="Account menu">
+                    <span class="user-avatar" aria-hidden="true">{{ current_user.username[:1]|upper if current_user.is_authenticated else 'A' }}</span>
+                    <span class="user-copy"><strong>{{ current_user.username if current_user.is_authenticated else 'Admin' }}</strong></span>
+                    <svg class="user-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div class="topbar-popover user-popover">
+                    <div class="user-popover-head">
+                        <span class="user-avatar user-avatar-large" aria-hidden="true">{{ current_user.username[:1]|upper if current_user.is_authenticated else 'A' }}</span>
+                        <div><strong>{{ current_user.username if current_user.is_authenticated else 'Admin' }}</strong><small>Signed in</small></div>
+                    </div>
+                    <a href="{{ url_for('settings') }}">Profile &amp; settings</a>
+                    <a href="{{ url_for('system_overview') }}">System overview</a>
+                    <form method="POST" action="{{ url_for('logout') }}" class="logout-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="logout-link">Log out</button></form>
+                </div>
+            </details>
+
+            <details class="mobile-nav-menu">
+                <summary class="header-icon-btn" aria-label="Open navigation menu" aria-haspopup="true">
+                    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </summary>
+                <nav class="topbar-popover mobile-nav-popover" aria-label="Mobile navigation">
+                    <a href="{{ url_for('dashboard') }}"{% if title == 'Dashboard' %} class="active" aria-current="page"{% endif %}>Dashboard</a>
+                    <a href="{{ url_for('quality') }}"{% if title in ['Water Quality', 'Quality'] %} class="active" aria-current="page"{% endif %}>Water Quality</a>
+                    <a href="{{ url_for('predictions') }}"{% if title in ['ML Predictions', 'Predictions'] %} class="active" aria-current="page"{% endif %}>Predictions</a>
+                    <a href="{{ url_for('history') }}"{% if title == 'History' %} class="active" aria-current="page"{% endif %}>History</a>
+                    <a href="{{ url_for('control') }}"{% if title == 'Pump Control' %} class="active" aria-current="page"{% endif %}>Pump Control</a>
+                    <a href="{{ url_for('alerts_page') }}"{% if title == 'Alerts' %} class="active" aria-current="page"{% endif %}>Alerts</a>
+                    <a href="{{ url_for('system_overview') }}"{% if title == 'System Overview' %} class="active" aria-current="page"{% endif %}>System Overview</a>
+                    <a href="{{ url_for('settings') }}"{% if title == 'Settings' %} class="active" aria-current="page"{% endif %}>Settings</a>
+                </nav>
+            </details>
+        </div>
+    </div>
+</header>

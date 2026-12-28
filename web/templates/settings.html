@@ -1,0 +1,677 @@
+{% extends "base.html" %}
+{% block title %}Settings · AquaFlow{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Settings Specialized Styles */
+    .settings-hero-banner {
+        background: linear-gradient(135deg, rgba(14, 165, 233, 0.14) 0%, rgba(99, 102, 241, 0.09) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 20px;
+        padding: 24px;
+        margin-bottom: 22px;
+        backdrop-filter: blur(12px);
+    }
+    .settings-hero-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+    .settings-hero-title {
+        margin: 0 0 6px 0;
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.02em;
+    }
+    .settings-hero-sub {
+        margin: 0;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.86rem;
+        max-width: 740px;
+        line-height: 1.5;
+    }
+
+    /* 4-Column / 2x2 Settings Grid */
+    .settings-panels-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 20px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 960px) {
+        .settings-panels-grid { grid-template-columns: 1fr; }
+    }
+    .settings-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 22px;
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .settings-card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .settings-card-head h3 {
+        margin: 0;
+        font-size: 1.12rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .settings-pill {
+        font-size: 0.70rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(14, 165, 233, 0.15);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        color: #38bdf8;
+    }
+    .settings-rows-list {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+    .settings-input-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        font-size: 0.82rem;
+    }
+    .settings-input-row strong {
+        display: block;
+        color: var(--text-primary, #fff);
+        font-size: 0.88rem;
+        margin-bottom: 2px;
+    }
+    .settings-input-row small {
+        display: block;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.74rem;
+        line-height: 1.35;
+    }
+    .settings-ctrl-box {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    .settings-select-custom {
+        padding: 6px 12px;
+        border-radius: 8px;
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        background: rgba(15, 23, 42, 0.8);
+        color: var(--text-primary, #fff);
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+    .settings-num-input {
+        width: 80px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        background: rgba(15, 23, 42, 0.8);
+        color: var(--text-primary, #fff);
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.86rem;
+        font-weight: 700;
+        text-align: right;
+    }
+    .settings-ctrl-box span.unit {
+        font-size: 0.76rem;
+        color: var(--text-muted);
+        font-weight: 700;
+        min-width: 28px;
+    }
+
+    /* Save Banner */
+    .settings-bottom-actions {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 20px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        backdrop-filter: blur(12px);
+    }
+
+    /* Light Theme Overrides for Settings */
+    [data-theme="light"] .settings-hero-banner {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .settings-hero-title {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .settings-hero-sub {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .settings-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .settings-card-head {
+        border-bottom-color: var(--text-primary) !important;
+    }
+    [data-theme="light"] .settings-card-head h3 {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .settings-input-row strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .settings-input-row small {
+        color: #64748B !important;
+    }
+    [data-theme="light"] .settings-select-custom {
+        background: #F8FAFC !important;
+        border: 1px solid #CBD5E1 !important;
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .settings-num-input {
+        background: #F8FAFC !important;
+        border: 1px solid #CBD5E1 !important;
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .settings-ctrl-box span.unit {
+        color: #64748B !important;
+    }
+    [data-theme="light"] .settings-card div[style*="border-top"] {
+        border-top-color: var(--text-primary) !important;
+        color: #64748B !important;
+    }
+    [data-theme="light"] .settings-bottom-actions {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .settings-bottom-actions strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .settings-bottom-actions small {
+        color: #64748B !important;
+    }
+    [data-theme="light"] #btnResetDefaults {
+        background: #F1F5F9 !important;
+        border: 1px solid #CBD5E1 !important;
+        color: #334155 !important;
+    }
+
+    /* Perfection pass 2026-12-11 (portal worker): AA light-theme variants
+       for JS-painted status colours (inline colours serialise as rgb()),
+       44px targets, visible focus, reduced motion. Ratios on white:
+       amber #92400e 7.09, red #b91c1c 6.47, green #047857 5.48,
+       sky #0369a1 5.93, cyan #0e7490 5.36, neutral #475569 7.58. */
+    [data-theme="light"] [style*="rgb(251, 191, 36)"] { color: #92400e !important; }
+    [data-theme="light"] [style*="rgb(248, 113, 113)"] { color: #b91c1c !important; }
+    [data-theme="light"] [style*="rgb(52, 211, 153)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(56, 189, 248)"] { color: #0369a1 !important; }
+    [data-theme="light"] [style*="rgb(34, 211, 238)"] { color: #0e7490 !important; }
+    [data-theme="light"] [style*="rgb(148, 163, 184)"] { color: #475569 !important; }
+    [data-theme="light"] [style*="rgb(16, 185, 129)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(239, 68, 68)"] { color: #b91c1c !important; }
+    button, [role="button"], a.btn, input, select { min-height: 44px; }
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    select:focus-visible, [tabindex]:focus-visible {
+        outline: 3px solid #38bdf8; outline-offset: 2px;
+    }
+    [data-theme="light"] button:focus-visible, [data-theme="light"] a:focus-visible,
+    [data-theme="light"] input:focus-visible, [data-theme="light"] select:focus-visible,
+    [data-theme="light"] [tabindex]:focus-visible { outline-color: #0369a1; }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+    @media (max-width: 480px) { .chart-container { height: 220px !important; } }
+
+
+    [data-theme="light"] .settings-pill[style*="rgb(248, 113, 113)"],
+    [data-theme="light"] .settings-card-head .settings-pill { }
+    .settings-notice { display:none; margin-top:14px; padding:12px 14px; border-radius:12px;
+        font-size:0.85rem; line-height:1.5; }
+    .settings-notice.is-error { display:block; background:rgba(248,113,113,.10);
+        border:1px solid rgba(248,113,113,.4); color:#fca5a5; }
+    .settings-notice.is-ok { display:block; background:rgba(52,211,153,.10);
+        border:1px solid rgba(52,211,153,.4); color:#6ee7b7; }
+    [data-theme="light"] .settings-notice.is-error { color:#991b1b; }
+    [data-theme="light"] .settings-notice.is-ok { color:#065f46; }
+    .settings-num-input, .settings-select-custom { min-height: 44px; }
+    @media (max-width: 560px) {
+        .settings-input-row { flex-wrap: wrap; gap: 10px; }
+        .settings-bottom-actions { flex-wrap: wrap; gap: 12px; }
+    }
+
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="settings-page">
+    {% include 'components/portal_nav.html' %}
+
+    <!-- System Preferences Banner -->
+    <section class="settings-hero-banner" aria-label="System Settings Header">
+        <div class="settings-hero-row">
+            <div>
+                <!-- Page title shown once, as the portal H1 in
+                     components/portal_nav.html; the duplicate hero
+                     heading was removed 2026-12-11. -->
+                <p class="settings-hero-sub">Safety limits first, then alerts and display. Safety and alert changes apply with Apply Settings; display changes apply instantly.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- 4 Specialized Settings Panels -->
+    <div class="settings-panels-grid">
+        <!-- Panel 2: Safety Cutoff & Closed-Loop Interlocks -->
+        <article class="settings-card" aria-label="Safety Cutoffs">
+            <div>
+                <div class="settings-card-head">
+                    <h3>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                        Safety Limits
+                    </h3>
+                    <span class="settings-pill" style="color: #f87171; background: rgba(239, 68, 68, 0.15); border-color: rgba(248, 113, 113, 0.35);">Pump interlock</span>
+                </div>
+                <div class="settings-rows-list">
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Low-Water Pump Cutoff</strong>
+                            <small>Stops the pump if water gets too low. Envelope default: 20% (level envelope 20–85%).</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <input class="settings-num-input" id="lowLevelThreshold" aria-label="Low-water pump cutoff, percent" inputmode="numeric" type="number" value="{{ settings.lowLevelThreshold or 20 }}" min="5" max="40">
+                            <span class="unit">%</span>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Tank-Full Limit</strong>
+                            <small>Stops the pump when the tank is full. Envelope default: 85% (level envelope 20–85%).</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <input class="settings-num-input" id="overflowThreshold" aria-label="Tank-full limit, percent" inputmode="numeric" type="number" value="{{ settings.overflowThreshold or 85 }}" min="70" max="100">
+                            <span class="unit">%</span>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>TDS Warning</strong>
+                            <small>Warn when dissolved solids go above this. Envelope default: 450 ppm (alert above 450 ppm; WHO guideline &lt; 500 ppm). A different value in the box is your saved setting, not the envelope.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <input class="settings-num-input" id="tdsThreshold" aria-label="TDS warning, ppm" inputmode="numeric" type="number" value="{{ settings.tdsThreshold or 450 }}" min="100" max="1500">
+                            <span class="unit">ppm</span>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Cloudiness Warning</strong>
+                            <small>Warn when water cloudiness goes above this. Envelope default: 5 NTU (cloudy at ≥ 5 NTU; WHO guideline &lt; 5 NTU). A different value in the box is your saved setting, not the envelope.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <input class="settings-num-input" id="turbidityThreshold" aria-label="Cloudiness warning, NTU" inputmode="decimal" type="number" value="{{ settings.turbidityThreshold or 5.0 }}" min="1" max="100" step="0.5">
+                            <span class="unit">NTU</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px; margin-top: 16px;">
+                <span>These are saved alert preferences. They do NOT change the backend pump interlock, which stays fixed at 20–85%. Alert envelope: level 20–85%, TDS above 450 ppm, turbidity ≥ 5 NTU, temperature above 45°C (temperature is envelope-only — there is no temperature setting here). The defaults above match the envelope; a saved value can differ until you Reset Defaults and Apply Settings.</span>
+            </div>
+        </article>
+
+        <!-- Panel 3: Alerting & Notification Preferences -->
+        <article class="settings-card" aria-label="Alerting Channels">
+            <div>
+                <div class="settings-card-head">
+                    <h3>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                        Alerts
+                    </h3>
+                    <span class="settings-pill" style="color: #fbbf24; background: rgba(245, 158, 11, 0.15); border-color: rgba(251, 191, 36, 0.35);">Notifications</span>
+                </div>
+                <div class="settings-rows-list">
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Alert Sound</strong>
+                            <small>Pleasant chime, once, when a new alert arrives.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnPreviewChime" aria-label="Play a test alert sound" style="padding: 8px 12px; font-size: 0.8rem; min-height: 44px;">&#9654; Test sound</button>
+                            <label class="toggle">
+                                <input type="checkbox" id="audioChimeToggle" checked aria-label="Alert sound on or off">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Phone Notifications</strong>
+                            <small>FCM dispatch when a limit is crossed (handset delivery not demonstrated).</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <label class="toggle">
+                                <input type="checkbox" id="fcmPushToggle" checked aria-label="Phone notifications on or off">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Smart Safety Lock</strong>
+                            <small>Block pump commands if the smart check finds something unusual.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <label class="toggle">
+                                <input type="checkbox" id="anomalyLock" aria-label="Smart safety lock on or off" {% if settings.anomalyLock %}checked{% endif %}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Auto Turn Off Manual Control</strong>
+                            <small>Switch back to automatic after manual use.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <select class="settings-select-custom" id="manualTimeout" aria-label="Auto turn off manual control after">
+                                <option value="15" {% if settings.manualTimeout == 15 %}selected{% endif %}>15 minutes</option>
+                                <option value="30" {% if settings.manualTimeout == 30 or not settings.manualTimeout %}selected{% endif %}>30 minutes</option>
+                                <option value="60" {% if settings.manualTimeout == 60 %}selected{% endif %}>60 minutes</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px; margin-top: 16px;">
+                <span>Tap anywhere once to enable alert sounds (browser autoplay rule). The toggle applies at once in this browser.</span>
+            </div>
+        </article>
+
+        <!-- Panel 1: UI & Display Preferences -->
+        <article class="settings-card" aria-label="Display Preferences">
+            <div>
+                <div class="settings-card-head">
+                    <h3>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                        Display
+                    </h3>
+                    <span class="settings-pill">Applies instantly</span>
+                </div>
+                <div class="settings-rows-list">
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Theme</strong>
+                            <small>Use the sun/moon toggle in the top bar — it applies site-wide.</small>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Update Speed</strong>
+                            <small>How often the page refreshes data.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <select class="settings-select-custom" id="refreshInterval" aria-label="Update speed">
+                                <option value="10000" {% if settings.refreshInterval == '10000' %}selected{% endif %}>10 seconds</option>
+                                <option value="30000" {% if settings.refreshInterval == '30000' or not settings.refreshInterval %}selected{% endif %}>30 seconds (recommended)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Compact View</strong>
+                            <small>Smaller cards to fit more on screen.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <label class="toggle">
+                                <input type="checkbox" id="compactCards" aria-label="Compact view on or off" {% if settings.compactCards %}checked{% endif %}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px; margin-top: 16px;">
+                <span>Display changes apply instantly.</span>
+            </div>
+        </article>
+
+        <!-- Panel 4: Hardware Node & Cloud Ingestion Diagnostics -->
+        <article class="settings-card" aria-label="Backend Diagnostics">
+            <div>
+                <div class="settings-card-head">
+                    <h3>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+                        System Info
+                    </h3>
+                    <span class="settings-pill">Read-only</span>
+                </div>
+                <div class="settings-rows-list">
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Sensor ID</strong>
+                            <small>ESP32 node identity.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <code style="font-size: 0.8rem; padding: 4px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.8); color: #38bdf8;">ESP32-TK-01</code>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Cloud Servers</strong>
+                            <small>Web portal on Azure; telemetry API on Render.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">Azure web · Render API</span>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Database</strong>
+                            <small>Where all readings are stored safely.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">TiDB Cloud (MySQL-compatible)</span>
+                        </div>
+                    </div>
+                    <div class="settings-input-row">
+                        <div>
+                            <strong>Smart Models</strong>
+                            <small>Level forecast and anomaly detection.</small>
+                        </div>
+                        <div class="settings-ctrl-box">
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">LSTM + iForest</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px; margin-top: 16px;">
+                <span>Reference only — nothing here is editable.</span>
+            </div>
+        </article>
+    </div>
+
+    <!-- Apply & Save Settings Bottom Banner -->
+    <section class="settings-bottom-actions" aria-label="Settings Action Toolbar">
+        <div>
+            <strong style="color: var(--text-primary, #fff); font-size: 0.95rem; display: block; margin-bottom: 2px;">Save Changes</strong>
+            <small style="color: var(--text-secondary, #94a3b8);">Saves safety limits, alert preferences and display options on the server.</small>
+        </div>
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary" id="btnResetDefaults" style="padding: 10px 18px; font-size: 0.82rem;">
+                Reset Defaults
+            </button>
+            <button type="button" class="btn btn-primary" id="applySettings" style="padding: 10px 24px; font-size: 0.84rem; font-weight: 800;">
+                Apply Settings
+            </button>
+        </div>
+    </section>
+    <div id="settingsNotice" class="settings-notice" role="status" aria-live="polite"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // Alert sound: the toggle and Test button share the portal-wide
+        // preference in app.js (localStorage aquaflow.alertSound), so
+        // Settings and the Alerts page always agree. Changing the
+        // toggle applies immediately; Apply Settings also saves it.
+        const soundToggle = document.getElementById('audioChimeToggle');
+        if (soundToggle && window.AquaFlow && typeof window.AquaFlow.alertSoundEnabled === 'function') {
+            soundToggle.checked = window.AquaFlow.alertSoundEnabled();
+            soundToggle.addEventListener('change', () => {
+                window.AquaFlow.setAlertSoundEnabled(soundToggle.checked);
+                if (soundToggle.checked) window.AquaFlow.playAlertChime('warning', { preview: true });
+            });
+        }
+        document.getElementById('btnPreviewChime')?.addEventListener('click', () => {
+            if (window.AquaFlow && typeof window.AquaFlow.playAlertChime === 'function') {
+                window.AquaFlow.playAlertChime('warning', { preview: true });
+            }
+        });
+
+        // Reset Defaults
+        const settingsNotice = (text, isError) => {
+            const note = document.getElementById('settingsNotice');
+            if (!note) return;
+            note.textContent = text;
+            note.className = 'settings-notice ' + (isError ? 'is-error' : 'is-ok');
+            clearTimeout(settingsNotice._t);
+            settingsNotice._t = setTimeout(() => { note.className = 'settings-notice'; }, 7000);
+        };
+        // Two-step reset (no native confirm popup): first tap arms it.
+        let resetArmed = false;
+        let settingsSaveInFlight = false;
+        document.getElementById('btnResetDefaults')?.addEventListener('click', (e) => {
+            if (settingsSaveInFlight) return;
+            const btn = e.currentTarget;
+            if (!resetArmed) {
+                resetArmed = true;
+                btn.textContent = 'Tap again to reset';
+                settingsNotice('This resets safety limits and display preferences to the envelope defaults (20% / 85% / 450 ppm / 5 NTU). Tap Reset again to confirm, then Apply Settings to save.', false);
+                setTimeout(() => { resetArmed = false; btn.textContent = 'Reset Defaults'; }, 6000);
+                return;
+            }
+            resetArmed = false;
+            btn.textContent = 'Reset Defaults';
+            {
+                const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+                const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
+                setVal('lowLevelThreshold', 20);
+                setVal('overflowThreshold', 85);
+                setVal('tdsThreshold', 450);
+                setVal('turbidityThreshold', 5.0);
+                setVal('refreshInterval', 30000);
+                setVal('manualTimeout', 30);
+                setChk('compactCards', false);
+                setChk('anomalyLock', true);
+                settingsNotice('Defaults restored on screen — tap Apply Settings to save them.', false);
+            }
+        });
+
+        // Apply & Save Settings to Server & LocalStorage
+        // Double-submit guard (2026-12-19): an explicit in-flight flag
+        // (not just `disabled`, which a second handler/Enter key can
+        // race), Apply AND Reset disabled while saving, re-enabled on
+        // error immediately and after the "Saved" pause on success.
+        const applyBtn = document.getElementById('applySettings');
+        const resetBtn = document.getElementById('btnResetDefaults');
+        const originalApplyText = applyBtn ? applyBtn.innerHTML : 'Apply Settings';
+        applyBtn?.addEventListener('click', async () => {
+            if (settingsSaveInFlight) return;
+
+            // Validate before sending: typed values can exceed the
+            // inputs' min/max, and parseFloat(...) || default used to
+            // silently replace an invalid/0 entry with the default.
+            const numField = (id) => {
+                const el = document.getElementById(id);
+                const v = el ? parseFloat(el.value) : NaN;
+                const min = el && el.min !== '' ? parseFloat(el.min) : -Infinity;
+                const max = el && el.max !== '' ? parseFloat(el.max) : Infinity;
+                return (Number.isFinite(v) && v >= min && v <= max) ? v : null;
+            };
+            const low = numField('lowLevelThreshold');
+            const overflow = numField('overflowThreshold');
+            const tds = numField('tdsThreshold');
+            const turbidity = numField('turbidityThreshold');
+            if (low === null || overflow === null || tds === null || turbidity === null || low >= overflow) {
+                settingsNotice('Please check the safety limits: every value must be a number inside its allowed range, and the low-water cutoff must be below the tank-full limit. Nothing was saved.', true);
+                return;
+            }
+
+            settingsSaveInFlight = true;
+            applyBtn.disabled = true;
+            applyBtn.textContent = 'Saving…'; applyBtn.setAttribute('aria-busy', 'true');
+            if (resetBtn) resetBtn.disabled = true;
+
+            const payload = {
+                defaultTheme: document.getElementById('defaultTheme')?.value || 'dark',
+                autoMode: Boolean(document.getElementById('autoMode')?.checked),
+                refreshInterval: document.getElementById('refreshInterval')?.value || '30000',
+                compactCards: Boolean(document.getElementById('compactCards')?.checked),
+                lowLevelThreshold: low,
+                overflowThreshold: overflow,
+                tdsThreshold: tds,
+                turbidityThreshold: turbidity,
+                manualTimeout: parseInt(document.getElementById('manualTimeout')?.value, 10) || 30,
+                anomalyLock: Boolean(document.getElementById('anomalyLock')?.checked),
+                audioChime: Boolean(document.getElementById('audioChimeToggle')?.checked),
+                fcmPush: Boolean(document.getElementById('fcmPushToggle')?.checked)
+            };
+
+            const finish = () => {
+                settingsSaveInFlight = false;
+                applyBtn.style.background = '';
+                applyBtn.innerHTML = originalApplyText;
+                applyBtn.disabled = false; applyBtn.removeAttribute('aria-busy');
+                if (resetBtn) resetBtn.disabled = false;
+            };
+            try {
+                const response = await fetch('/api/web/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(window.csrfHeaders ? window.csrfHeaders() : {}), 'Idempotency-Key': (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (response.ok && data.success !== false) {
+                    try { localStorage.setItem('aquaflow-settings', JSON.stringify(payload)); localStorage.setItem('aquaflow-theme', payload.defaultTheme); } catch (e) {}
+                    window.dispatchEvent(new CustomEvent('themeChanged', { detail: { theme: payload.defaultTheme } }));
+                    document.body.classList.toggle('compact-dashboard', payload.compactCards);
+                    // #047857 keeps white text at 5.48:1 (#10b981 was 2.54:1)
+                    applyBtn.style.background = '#047857';
+                    applyBtn.innerHTML = 'Saved &#10003;';
+                    settingsNotice('Settings saved.', false);
+                    setTimeout(finish, 2200);
+                } else {
+                    settingsNotice('Could not save settings' + (data.message ? ': ' + data.message : '') + ' — please try again.', true);
+                    finish();
+                }
+            } catch (err) {
+                console.error('Settings save network error:', err);
+                settingsNotice('Connection problem while saving — the backend may be waking from sleep. Please try again in a moment.', true);
+                finish();
+            }
+        });
+    });
+</script>
+{% endblock %}

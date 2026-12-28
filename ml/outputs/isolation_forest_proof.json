@@ -1,0 +1,11 @@
+{
+  "protocol": "sessions 0-3 train (5803 windows), 4-6 test (3720); features water_level,temperature,tds,turbidity,pump_status; windows from df (negative temperatures retained); scaler fit on train only; IsolationForest(200 trees, contamination=0.05, random_state=42); flagged = score < 0",
+  "train_rows": 5803,
+  "test_rows": 3720,
+  "flagged_score_below_0": 392,
+  "flagged_pct": 10.54,
+  "score_min": -0.1161,
+  "score_median": 0.101,
+  "score_max": 0.1712,
+  "accuracy": "NOT COMPUTABLE - no ground-truth anomaly labels in domestic data"
+}

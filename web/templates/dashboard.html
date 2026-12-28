@@ -1,0 +1,1363 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · AquaFlow{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<style>
+    /* Dashboard specific layout matching reference image 4 */
+    .dashboard-node-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+        padding: 16px 20px;
+        background: rgba(11, 37, 69, 0.55);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 18px;
+        margin-bottom: 22px;
+        backdrop-filter: blur(12px);
+    }
+    .node-bar-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .node-icon-box {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: rgba(14, 165, 233, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        color: var(--dash-cyan, #22d3ee);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+    }
+    .node-meta strong {
+        display: block;
+        font-size: 0.96rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.01em;
+    }
+    .node-meta small {
+        display: block;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.76rem;
+        margin-top: 2px;
+    }
+    .node-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .btn-export-drive {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: var(--text-primary, #fff);
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        transition: all 0.2s ease;
+    }
+    .btn-export-drive:hover {
+        background: rgba(255, 255, 255, 0.16);
+        border-color: rgba(56, 189, 248, 0.4);
+        color: var(--dash-cyan, #22d3ee);
+    }
+
+    /* 5 Live Hardware Telemetry Cards */
+    .telemetry-5-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 14px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 1024px) {
+        .telemetry-5-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 640px) {
+        .telemetry-5-grid { grid-template-columns: repeat(1, 1fr); }
+    }
+    .telemetry-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 18px;
+        padding: 16px 18px;
+        position: relative;
+        backdrop-filter: blur(12px);
+        transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .telemetry-card:hover {
+        transform: translateY(-2px);
+        border-color: rgba(56, 189, 248, 0.5);
+    }
+    .telemetry-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+    }
+    .telemetry-head span {
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+    }
+    .telemetry-head svg {
+        width: 18px;
+        height: 18px;
+        color: var(--dash-cyan, #22d3ee);
+    }
+    .telemetry-card strong {
+        display: block;
+        font-size: 1.75rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.03em;
+        margin-bottom: 6px;
+    }
+    .telemetry-card strong em {
+        font-size: 0.95rem;
+        font-style: normal;
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 600;
+        margin-left: 2px;
+    }
+    .telemetry-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 4px;
+        font-size: 0.76rem;
+    }
+    .hw-tag {
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 700;
+        color: var(--text-primary, #fff);
+    }
+    .hw-subtext {
+        color: var(--text-secondary, #94a3b8);
+    }
+    .badge-potable, .badge-clear {
+        background: rgba(16, 185, 129, 0.15);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #34d399;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        font-size: 0.72rem;
+    }
+    .badge-digital {
+        background: rgba(245, 158, 11, 0.15);
+        border: 1px solid rgba(245, 158, 11, 0.35);
+        color: #fbbf24;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        font-size: 0.72rem;
+    }
+    .dash-relay-link {
+        color: var(--dash-cyan, #22d3ee);
+        font-weight: 700;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+    }
+    .dash-relay-link:hover { text-decoration: underline; }
+
+    /* Dashboard Main Two-Column Grid (Aligned Rows) */
+    .dashboard-split-grid {
+        display: grid;
+        grid-template-columns: 340px 1fr;
+        gap: 20px;
+        align-items: stretch;
+    }
+    @media (max-width: 960px) {
+        .dashboard-split-grid {
+            grid-template-columns: 1fr;
+            gap: 18px;
+        }
+    }
+
+    /* Circular Capacity Gauge Card */
+    .tank-gauge-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 22px;
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .card-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 18px;
+    }
+    .card-title-row h3,
+    .card-title-row h2 {
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+        margin: 0;
+    }
+    .card-title-row .top-val {
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: var(--dash-cyan, #22d3ee);
+    }
+    .circular-gauge-wrap {
+        position: relative;
+        width: 190px;
+        height: 190px;
+        margin: 0 auto 16px auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .circular-gauge-svg {
+        width: 100%;
+        height: 100%;
+        transform: rotate(-90deg);
+    }
+    .gauge-bg-circle {
+        fill: none;
+        stroke: rgba(255, 255, 255, 0.08);
+        stroke-width: 14;
+    }
+    .gauge-fill-circle {
+        fill: none;
+        stroke: var(--dash-cyan, #22d3ee);
+        stroke-width: 14;
+        stroke-linecap: round;
+        stroke-dasharray: 471;
+        /* Dec 3 fix 8: empty until the first real value — the old 320
+           pre-painted a ~32% arc (plus the wave below, ~45% of the
+           chamber) while the number still read "—%". JS sets the real
+           offset on render; level null renders offset 471 (empty). */
+        stroke-dashoffset: 471;
+        transition: stroke-dashoffset 0.8s ease, stroke 0.4s ease;
+        filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.6));
+    }
+    .gauge-inner-content {
+        position: absolute;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        /* Transparent gauge label (Uzair, 2026-12-16): no pill
+           background at all, so the water level stays fully visible
+           behind the number. Readability comes from the text colour
+           plus a soft shadow: white/#c7d8ea with a dark shadow over
+           the blue gradient (dark), #0f172a/#334155 with a light
+           shadow over the same gradient (light). */
+        padding: 6px 14px;
+        border-radius: 999px;
+        white-space: nowrap;
+        background: transparent;
+        border: 1px solid transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65), 0 0 3px rgba(0, 0, 0, 0.55);
+    }
+    [data-theme="light"] .gauge-inner-content {
+        background: transparent;
+        border-color: transparent;
+        text-shadow: 0 1px 8px rgba(255, 255, 255, 0.9), 0 0 3px rgba(255, 255, 255, 0.95);
+    }
+    .gauge-inner-content strong {
+        font-size: 1.7rem;
+        font-weight: 900;
+        color: var(--text-primary, #fff);
+        line-height: 1;
+        letter-spacing: -0.04em;
+    }
+    .gauge-inner-content .gauge-sub {
+        font-size: 0.72rem;
+        color: #c7d8ea;
+        font-weight: 600;
+        margin: 4px 0 2px 0;
+    }
+    .gauge-inner-content small {
+        font-size: 0.70rem;
+        color: var(--dash-cyan, #22d3ee);
+        font-weight: 700;
+    }
+    .gauge-liters-line {
+        text-align: center;
+        margin-bottom: 12px;
+    }
+    .gauge-liters-line small {
+        font-size: 0.74rem;
+        color: var(--dash-cyan, #22d3ee);
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    /* Dec 3 fix 8: "Last known reading — refreshing…" under the gauge.
+       Empty (no text) for live data, so it takes no space then. */
+    .gauge-source-line {
+        text-align: center;
+        margin-bottom: 12px;
+        min-height: 1em;
+    }
+    .gauge-source-line small {
+        font-size: 0.70rem;
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 600;
+    }
+    .gauge-thresholds {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 0.74rem;
+        font-weight: 700;
+    }
+    .th-min { color: #f87171; }
+    .th-nom { color: #22d3ee; }
+    .th-full { color: #60a5fa; }
+
+    /* Forecast Summary Card */
+    .forecast-snapshot-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 22px;
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .forecast-snapshot-card .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+    }
+    .forecast-snapshot-card .head span,
+    .forecast-snapshot-card .head h2 {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.82rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        margin: 0;
+    }
+    [data-theme="light"] .forecast-snapshot-card .head span,
+    [data-theme="light"] .forecast-snapshot-card .head h2 {
+        color: #0F172A !important;
+    }
+    .forecast-snapshot-card .head a {
+        font-size: 0.75rem;
+        color: var(--dash-cyan, #22d3ee);
+        font-weight: 700;
+        text-decoration: none;
+    }
+    /* Dec 3 fix 15: #0284C7 on white is ~4.0:1 — below AA for normal
+       text. #0369a1 passes. */
+    [data-theme="light"] .forecast-snapshot-card .head a {
+        color: #0369a1 !important;
+    }
+    .forecast-metric-box {
+        margin-bottom: 10px;
+    }
+    .forecast-metric-box label {
+        display: block;
+        font-size: 0.70rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+        margin-bottom: 4px;
+    }
+    [data-theme="light"] .forecast-metric-box label {
+        color: #64748B !important;
+    }
+    .forecast-metric-box strong {
+        font-size: 1.85rem;
+        font-weight: 900;
+        color: #fbbf24;
+        letter-spacing: -0.03em;
+    }
+    /* Dec 3 fix 15: amber on white fails AA — dark amber in light mode. */
+    [data-theme="light"] .forecast-metric-box strong {
+        color: #b45309 !important;
+    }
+    .forecast-trajectory {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #f59e0b;
+        margin-top: 2px;
+    }
+    [data-theme="light"] .forecast-trajectory {
+        color: #92400e !important;
+    }
+    .forecast-specs-grid {
+        display: grid;
+        /* Three tiles in one row (slope / horizon / model): the old
+           2-column grid wrapped the model tile to a second row and
+           squeezed the slope caption into an awkward break. */
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin: 10px 0;
+    }
+    @media (max-width: 560px) {
+        .forecast-specs-grid { grid-template-columns: 1fr; }
+    }
+    .fc-spec-box {
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 10px;
+        padding: 8px 10px;
+        /* Live-verify 2026-12-12: the card column is 340px, so each
+           of the three tiles gets ~93px. nowrap text ("MODEL
+           ARCHITECTURE", "6 steps · ~54 s") spilled outside the card.
+           Tiles may shrink and their text wraps inside the tile. */
+        min-width: 0;
+        overflow: hidden;
+    }
+    [data-theme="light"] .fc-spec-box {
+        background: #F8FAFC !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    .fc-spec-box small {
+        display: block;
+        font-size: 0.62rem;
+        letter-spacing: 0.04em;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+        margin-bottom: 2px;
+        line-height: 1.3;
+        /* Micro-polish: never break a tile label mid-word
+           ("ARCHITEC / TURE") — labels are short enough to fit. */
+        word-break: normal;
+        overflow-wrap: normal;
+        hyphens: none;
+        white-space: nowrap;
+    }
+    [data-theme="light"] .fc-spec-box small {
+        color: #64748B !important;
+    }
+    .fc-spec-box strong {
+        display: block;
+        font-size: 0.80rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        line-height: 1.3;
+        word-break: normal;
+        overflow-wrap: normal;
+        hyphens: none;
+        white-space: nowrap;
+    }
+    .fc-spec-box .fc-spec-note {
+        display: block;
+        font-size: 0.64rem;
+        font-weight: 600;
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--text-secondary, #94a3b8);
+        margin-top: 1px;
+        line-height: 1.35;
+        word-break: normal;
+        overflow-wrap: normal;
+        hyphens: none;
+        white-space: nowrap;
+    }
+    [data-theme="light"] .fc-spec-box strong {
+        color: #0F172A !important;
+    }
+    .forecast-card-footer {
+        padding-top: 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 0.72rem;
+        color: var(--text-secondary, #94a3b8);
+        display: flex;
+        justify-content: space-between;
+    }
+    [data-theme="light"] .forecast-card-footer {
+        border-top-color: var(--text-primary) !important;
+        color: #64748B !important;
+    }
+
+    /* Single System Status Card */
+    .dash-system-status-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 20px 22px;
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    [data-theme="light"] .dash-system-status-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    .dash-system-status-card .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    [data-theme="light"] .dash-system-status-card .head {
+        border-bottom-color: var(--text-primary) !important;
+    }
+    .dash-system-status-card .head-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.90rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    /* Dec 3 fix 16: the heading inside is an h2, not a span. */
+    .dash-system-status-card .head-title h2 {
+        margin: 0;
+        font-size: inherit;
+        font-weight: inherit;
+        color: inherit;
+    }
+    [data-theme="light"] .dash-system-status-card .head-title {
+        color: #0F172A !important;
+    }
+    .status-active-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.70rem;
+        font-weight: 700;
+        color: #10b981;
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        padding: 2px 8px;
+        border-radius: 9999px;
+    }
+    .system-status-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        justify-content: space-between;
+        flex: 1;
+        margin: 10px 0;
+    }
+    .system-status-row {
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 10px;
+        padding: 8px 10px;
+        min-height: 38px;
+        box-sizing: border-box;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .status-row-left {
+        min-width: 0;
+    }
+    [data-theme="light"] .system-status-row {
+        background: #F8FAFC !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    .status-row-left strong {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 800;
+        line-height: 1.25;
+        /* No ellipsis truncation: when the status chip grows
+           ("Stale · rechecking") the label wraps to a second line
+           instead of reading "Cloud API & I…". */
+        overflow-wrap: break-word;
+        color: var(--text-primary, #fff);
+    }
+    [data-theme="light"] .status-row-left strong {
+        color: #0F172A !important;
+    }
+    .status-chip-online {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
+        white-space: nowrap;
+        text-align: right;
+        justify-self: end;
+        color: #10b981;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    /* Very narrow screens: stack label above status cleanly instead of
+       squeezing both onto one line. */
+    @media (max-width: 360px) {
+        .system-status-row {
+            grid-template-columns: 1fr;
+            gap: 2px;
+        }
+        .status-chip-online {
+            justify-self: start;
+            text-align: left;
+        }
+    }
+    .system-status-footer {
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 0.70rem;
+        color: var(--text-secondary, #94a3b8);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    [data-theme="light"] .system-status-footer {
+        border-top-color: var(--text-primary) !important;
+        color: #64748B !important;
+    }
+    .system-status-footer a {
+        color: var(--dash-cyan, #0ea5e9);
+        font-weight: 700;
+        text-decoration: none;
+    }
+    [data-theme="light"] .system-status-footer a {
+        color: #0284C7 !important;
+    }
+
+    /* Water Level History & Forecast Chart Panel */
+    .history-forecast-panel {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 22px;
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .panel-header-split {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 14px;
+    }
+    .panel-header-split h3,
+    .panel-header-split h2 {
+        margin: 0 0 4px 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .panel-header-split p {
+        margin: 0;
+        font-size: 0.78rem;
+        color: var(--text-secondary, #94a3b8);
+    }
+    .panel-header-split a {
+        font-size: 0.8rem;
+        color: var(--dash-cyan, #22d3ee);
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+    .chart-legend-strip {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 16px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        color: var(--text-secondary, #94a3b8);
+        margin-bottom: 12px;
+    }
+    .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .legend-box-hist {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        background: #0ea5e9;
+    }
+    .legend-box-fc {
+        width: 12px;
+        height: 3px;
+        background: #f59e0b;
+        border-top: 1px dashed #f59e0b;
+    }
+
+    /* System Alerts Log Panel */
+    .system-alerts-panel {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 22px;
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        /* Dec 3 fix 19: space-between pushed the single alert to the
+           bottom of the stretched panel, leaving empty whitespace above
+           it. Top-anchored: the feed follows the header directly. */
+        justify-content: flex-start;
+    }
+    .alerts-panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+    }
+    .alerts-panel-head h3,
+    .alerts-panel-head h2 {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .alerts-panel-head a {
+        font-size: 0.8rem;
+        color: var(--dash-cyan, #22d3ee);
+        font-weight: 700;
+        text-decoration: none;
+    }
+    .alert-feed-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .alert-feed-item {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 16px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid rgba(56, 189, 248, 0.16);
+    }
+    .alert-feed-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .alert-feed-icon.is-check {
+        background: rgba(16, 185, 129, 0.15);
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        color: #10b981;
+    }
+    .alert-feed-icon.is-alert {
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+        color: #f87171;
+    }
+    .alert-feed-copy {
+        flex: 1;
+    }
+    .alert-feed-copy strong {
+        display: block;
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: var(--text-primary, #fff);
+        margin-bottom: 2px;
+    }
+    .alert-feed-copy small {
+        display: block;
+        font-size: 0.74rem;
+        color: var(--text-secondary, #94a3b8);
+        line-height: 1.35;
+    }
+    .alert-feed-time {
+        font-size: 0.72rem;
+        color: var(--text-secondary, #94a3b8);
+        font-family: 'JetBrains Mono', monospace;
+        white-space: nowrap;
+    }
+
+    /* Light Theme Adjustments */
+    [data-theme="light"] .dashboard-node-bar,
+    [data-theme="light"] .telemetry-card,
+    [data-theme="light"] .tank-gauge-card,
+    [data-theme="light"] .forecast-snapshot-card,
+    [data-theme="light"] .history-forecast-panel,
+    [data-theme="light"] .system-alerts-panel {
+        background: #ffffff !important;
+        border-color: var(--text-secondary) !important;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+    [data-theme="light"] .node-meta strong,
+    [data-theme="light"] .telemetry-card strong,
+    [data-theme="light"] .gauge-inner-content strong,
+    [data-theme="light"] .panel-header-split h3,
+    [data-theme="light"] .panel-header-split h2,
+    [data-theme="light"] .alerts-panel-head h3,
+    [data-theme="light"] .alerts-panel-head h2,
+    [data-theme="light"] .alert-feed-copy strong {
+        color: #0f172a !important;
+    }
+    /* Dec 3 fix 15: cyan/amber on white fails AA in light mode — darker
+       equivalents for the gauge lines, thresholds and panel links.
+       Dark mode is untouched. */
+    [data-theme="light"] .card-title-row .top-val,
+    [data-theme="light"] .gauge-liters-line small,
+    [data-theme="light"] .gauge-inner-content small,
+    [data-theme="light"] .th-nom {
+        color: #0369a1 !important;
+    }
+    [data-theme="light"] .gauge-inner-content .gauge-sub {
+        color: #334155 !important;
+    }
+    [data-theme="light"] .gauge-source-line small {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .th-min {
+        color: #b91c1c !important;
+    }
+    [data-theme="light"] .th-full {
+        color: #1d4ed8 !important;
+    }
+    [data-theme="light"] .panel-header-split a,
+    [data-theme="light"] .alerts-panel-head a {
+        color: #0369a1 !important;
+    }
+    [data-theme="light"] .alert-feed-item {
+        background: #f8fafc !important;
+        border-color: var(--text-primary) !important;
+    }
+    [data-theme="light"] .btn-export-drive {
+        background: #f1f5f9 !important;
+        border-color: var(--text-secondary) !important;
+        color: #0f172a !important;
+    }
+    [data-theme="light"] .gauge-bg-circle {
+        stroke: #e2e8f0 !important;
+    }
+
+    /* Perfection pass 2026-12-11 (portal worker): AA light-theme variants
+       for JS-painted status colours (inline colours serialise as rgb()),
+       44px targets, visible focus, reduced motion. Ratios on white:
+       amber #92400e 7.09, red #b91c1c 6.47, green #047857 5.48,
+       sky #0369a1 5.93, cyan #0e7490 5.36, neutral #475569 7.58. */
+    [data-theme="light"] [style*="rgb(251, 191, 36)"] { color: #92400e !important; }
+    [data-theme="light"] [style*="rgb(248, 113, 113)"] { color: #b91c1c !important; }
+    [data-theme="light"] [style*="rgb(52, 211, 153)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(56, 189, 248)"] { color: #0369a1 !important; }
+    [data-theme="light"] [style*="rgb(34, 211, 238)"] { color: #0e7490 !important; }
+    [data-theme="light"] [style*="rgb(148, 163, 184)"] { color: #475569 !important; }
+    [data-theme="light"] [style*="rgb(16, 185, 129)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(239, 68, 68)"] { color: #b91c1c !important; }
+    button, [role="button"], a.btn, input, select { min-height: 44px; }
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    select:focus-visible, [tabindex]:focus-visible {
+        outline: 3px solid #38bdf8; outline-offset: 2px;
+    }
+    [data-theme="light"] button:focus-visible, [data-theme="light"] a:focus-visible,
+    [data-theme="light"] input:focus-visible, [data-theme="light"] select:focus-visible,
+    [data-theme="light"] [tabindex]:focus-visible { outline-color: #0369a1; }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+    @media (max-width: 480px) { .chart-container { height: 220px !important; } }
+
+
+    [data-theme="light"] .dash-relay-link, [data-theme="light"] .panel-header-split a,
+    [data-theme="light"] .forecast-snapshot-card .head a,
+    [data-theme="light"] .alerts-panel-head a,
+    [data-theme="light"] .system-status-footer a { color: #0369a1 !important; }
+    .telemetry-card { cursor: pointer; }
+    .inspector-close-btn { min-width: 44px; min-height: 44px; }
+    .inspector-icon svg { width: 22px; height: 22px; vertical-align: middle; }
+    @media (max-width: 480px) {
+        .gauge-thresholds { flex-wrap: wrap; gap: 6px 12px; justify-content: center; }
+        .panel-header-split, .alerts-panel-head { flex-wrap: wrap; gap: 8px; }
+        .telemetry-inspector-dialog { max-height: 92vh; overflow-y: auto; }
+    }
+
+    .fc-metric-label,.inspector-stat-label{display:block;font-size:0.75rem;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:var(--text-secondary,#94a3b8);margin-bottom:6px;}
+    [data-theme="light"] .fc-metric-label,[data-theme="light"] .inspector-stat-label{color:#475569 !important;}
+    .inspector-stat-card label{display:block;}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="command-dashboard">
+    <!-- Unified Portal Banner & Pill Navigation (Matching Ref Image 4) -->
+    {% include 'components/portal_nav.html' %}
+
+    <!-- Overhead Tank Node 01 Status Bar -->
+    <section class="dashboard-node-bar" aria-label="Overhead Tank Node 01 Status">
+        <div class="node-bar-left">
+            <span class="node-icon-box" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
+                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                    <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                    <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                </svg>
+            </span>
+            <div class="node-meta">
+                <strong>Main Water Tank — operator overview</strong>
+                <small id="nodeSyncStatus">Checking sensor status…</small>
+                <small class="portal-stale-note" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;">Last-known values stay labelled until a fresh reading arrives.</small>
+            </div>
+        </div>
+        <div class="node-actions">
+            <!-- Audit P0-D: this link navigates to /history — it never
+                 downloaded anything, so "Download Data" was a mislabel.
+                 Renamed to what it does; the real CSV download lives on
+                 the History page ("Download Data" there works). -->
+            <a href="{{ url_for('history') }}" class="btn-export-drive" aria-label="View full history">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                View history
+            </a>
+        </div>
+    </section>
+
+    <!-- 5 Last-Known Sensor Telemetry Cards (Hardware Canonical Schema) -->
+    <section class="telemetry-5-grid" aria-label="Sensor Telemetry">
+        <!-- Sensor 1: Water Level -->
+        <article class="telemetry-card" id="levelCard" tabindex="0" role="button" aria-label="Water level — open sensor details">
+            <div class="telemetry-head">
+                <span>Water Level</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="fluid-drop-icon">
+                    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                </svg>
+            </div>
+            <strong><span id="levelValue">—</span><em>%</em></strong>
+            <div class="telemetry-footer">
+                <span class="hw-tag">Level sensor</span>
+                <span class="hw-subtext" id="airGapDetail">Air gap —</span>
+            </div>
+        </article>
+
+        <!-- Sensor 2: Dissolved Solids -->
+        <article class="telemetry-card" id="tdsCard" tabindex="0" role="button" aria-label="Dissolved solids — open sensor details">
+            <div class="telemetry-head">
+                <span>Dissolved Solids</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                </svg>
+            </div>
+            <strong><span id="tdsValue">—</span><em>ppm</em></strong>
+            <div class="telemetry-footer">
+                <span class="hw-tag">TDS Sensor</span>
+                <span class="badge-potable" id="tdsBadge" style="background: rgba(148, 163, 184, 0.15); border-color: rgba(148, 163, 184, 0.3); color: #94a3b8;">—</span>
+            </div>
+        </article>
+
+        <!-- Sensor 3: Turbidity -->
+        <article class="telemetry-card" id="turbidityCard" tabindex="0" role="button" aria-label="Turbidity — open sensor details">
+            <div class="telemetry-head">
+                <span>Turbidity</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M2 12h20M2 17h20M2 7h20"></path>
+                </svg>
+            </div>
+            <strong><span id="turbidityValue">—</span><em>NTU</em></strong>
+            <div class="telemetry-footer">
+                <span class="hw-tag">Clarity Sensor</span>
+                <span class="badge-clear" id="turbidityBadge" style="background: rgba(148, 163, 184, 0.15); border-color: rgba(148, 163, 184, 0.3); color: #94a3b8;">—</span>
+            </div>
+        </article>
+
+        <!-- Sensor 4: Temperature -->
+        <article class="telemetry-card" id="temperatureCard" tabindex="0" role="button" aria-label="Temperature — open sensor details">
+            <div class="telemetry-head">
+                <span>Temperature</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+                </svg>
+            </div>
+            <strong><span id="temperatureValue">—</span><em>°C</em></strong>
+            <div class="telemetry-footer">
+                <span class="hw-tag">Temp Sensor</span>
+                <span class="badge-digital">Digital</span>
+            </div>
+        </article>
+
+        <!-- Sensor 5: Pump -->
+        <article class="telemetry-card" id="pumpCard" aria-label="Pump">
+            <div class="telemetry-head">
+                <span>Pump</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1"></path>
+                </svg>
+            </div>
+            <strong><span id="pumpValue">—</span></strong>
+            <div class="telemetry-footer">
+                <span class="hw-tag">Pump switch</span>
+                <a href="{{ url_for('control') }}" class="dash-relay-link" aria-label="Open pump control">Control &rarr;</a>
+            </div>
+        </article>
+    </section>
+
+    <!-- Operations Center Grid (3 Perfectly Aligned Rows) -->
+    <div class="dashboard-split-grid">
+        <!-- Row 1 Left: Tank Level Circular Gauge -->
+        <section class="tank-gauge-card" aria-label="Tank Level">
+            <div class="card-title-row">
+                <h2>Tank Level</h2>
+                <span class="top-val" id="dashGaugeHeaderLevel">—%</span>
+            </div>
+            <div class="circular-gauge-wrap" id="dashGaugeWrap" tabindex="0" role="button" aria-label="Tank level gauge — open tank dimensions and thresholds">
+                <svg class="circular-gauge-svg" viewBox="0 0 180 180">
+                    <defs>
+                        <linearGradient id="gaugeLiquidGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.6"/>
+                            <stop offset="100%" stop-color="#0284c7" stop-opacity="0.85"/>
+                        </linearGradient>
+                        <clipPath id="gaugeCircleClip">
+                            <circle cx="90" cy="90" r="67"/>
+                        </clipPath>
+                    </defs>
+                    <circle class="gauge-bg-circle" cx="90" cy="90" r="75"></circle>
+                    <circle class="gauge-fill-circle" id="dashCircularGauge" cx="90" cy="90" r="75"></circle>
+
+                    <!-- Internal Liquid Wave Chamber. The outer SVG is
+                         rotated -90deg for the arc ring, which also turned
+                         the water sideways (vertical fill/wave drift).
+                         Counter-rotate the chamber +90deg so the water
+                         surface stays HORIZONTAL like a real tank and the
+                         wave flows horizontally; arc ring unchanged. -->
+                    <g clip-path="url(#gaugeCircleClip)" class="gauge-liquid-chamber" transform="rotate(90 90 90)">
+                        <rect x="23" y="23" width="134" height="134" fill="rgba(8, 20, 42, 0.55)"/>
+                        <!-- Dec 3 fix 8: empty chamber until the first real
+                             value — the old translate(0, 95) pre-painted
+                             liquid at ~45% while the number read "—%". JS
+                             sets translate(0, 155) for null, real Y after. -->
+                        <g id="gaugeWaveContainer" transform="translate(0, 155)">
+                            <path class="gauge-liquid-wave wave-rear" d="M -180 0 Q -90 10 0 0 T 180 0 T 360 0 V 160 H -180 Z"/>
+                            <path class="gauge-liquid-wave wave-front" d="M -180 3 Q -90 -8 0 3 T 180 3 T 360 3 V 160 H -180 Z"/>
+                        </g>
+                        <!-- Specular meniscus light reflection -->
+                        <ellipse cx="90" cy="38" rx="46" ry="10" fill="rgba(255, 255, 255, 0.08)"/>
+                    </g>
+                </svg>
+                <div class="gauge-inner-content">
+                    <strong id="gaugeNumberDisplay">—%</strong>
+                    <span class="gauge-sub" id="gaugeUsageState">—</span>
+                </div>
+            </div>
+            <!-- Volume estimate lives OUTSIDE the donut ring so the full
+                 "Est. 454 L (prototype can)" text is never clipped by it. -->
+            <div class="gauge-liters-line"><small id="gaugeLitersEstimate">Est. — L (prototype can)</small></div>
+            <!-- Dec 3 fix 8: filled by dashboard.js only when the painted
+                 value is last-known/stale — never "live" for cached data. -->
+            <div class="gauge-source-line"><small id="gaugeDataNote"></small></div>
+            <div class="gauge-thresholds">
+                <span class="th-min">&bull; Low: 20%</span>
+                <span class="th-nom">&bull; Normal: 78%</span>
+                <span class="th-full">&bull; Full: 85%</span>
+            </div>
+        </section>
+
+        <!-- Row 1 Right: Water Level History & Forecast Chart -->
+        <section class="history-forecast-panel" aria-label="Water Level History and Forecast">
+            <div class="panel-header-split">
+                <div>
+                    <h2>Level history &amp; forecast</h2>
+                    <p id="dashForecastChartNote">Past water levels plus the smart forecast line.</p>
+                </div>
+                <!-- Dec 3 fix 9: this panel's details live on Predictions,
+                     not History. -->
+                <a href="{{ url_for('predictions') }}">See Details &rarr;</a>
+            </div>
+            <div class="chart-legend-strip">
+                <span class="legend-item"><span class="legend-box-hist"></span> Past Levels</span>
+                <span class="legend-item" id="dashForecastLegendItem"><span class="legend-box-fc"></span> Smart Forecast</span>
+            </div>
+            <div class="chart-container" style="position: relative; height: 260px; width: 100%;">
+                <canvas id="dashForecastChart" role="img" aria-label="Chart of past water levels with the six-step smart forecast"></canvas>
+            </div>
+        </section>
+
+        <!-- Row 2 Left: Forecast Summary -->
+        <section class="forecast-snapshot-card" aria-label="Forecast Summary">
+            <div class="head">
+                <h2>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    Forecast Summary
+                </h2>
+                <a href="{{ url_for('predictions') }}">More &rarr;</a>
+            </div>
+            <div class="forecast-metric-box">
+                <!-- Dec 3 fix 10: "Expected" is the LAST forecast step
+                     (step +6), not the first — step +1 is 44.8% while this
+                     is 44.5% on the same data. The label says so now. -->
+                <span class="fc-metric-label">Expected level (step +6 of 6)</span>
+                <strong id="dashForecastValue">—</strong>
+                <div class="forecast-trajectory" id="dashForecastTrajectory">—</div>
+            </div>
+            <div class="forecast-specs-grid">
+                <div class="fc-spec-box">
+                    <!-- Change over the 54 s horizon in percentage
+                         points (−0.9 pp canonical). The old tile showed
+                         that extrapolated to −60.0%/h, which read as an
+                         alarming drawdown next to a near-flat forecast;
+                         pp over the actual horizon is the honest scale. -->
+                    <small>Change</small>
+                    <strong id="dashDepletionRate">—</strong>
+                    <span class="fc-spec-note">in 54 s</span>
+                </div>
+                <div class="fc-spec-box">
+                    <small>Horizon</small>
+                    <strong id="dashForecastHorizon">—</strong>
+                    <span class="fc-spec-note">≈54 s ahead</span>
+                </div>
+                <div class="fc-spec-box">
+                    <small>Model</small>
+                    <strong style="color: #34d399;">LSTM</strong>
+                    <span class="fc-spec-note">ONNX Runtime</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Row 2 Right: ML Anomaly Signal -->
+        <section class="history-forecast-panel" aria-label="Isolation Forest Anomaly Signal">
+            <div class="panel-header-split">
+                <div>
+                    <h2>Anomaly signal</h2>
+                    <p>Isolation Forest score, judged against the safety envelope.</p>
+                </div>
+                <span id="dashAnomalySignalBadge" style="background: rgba(148, 163, 184, 0.15); border: 1px solid rgba(148, 163, 184, 0.35); color: #94a3b8; padding: 4px 12px; border-radius: 9999px; font-weight: 700; font-size: 0.76rem;">Status: —</span>
+            </div>
+            <p class="anomaly-explainer" style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0 0 12px 0; line-height: 1.5;">
+                Badge: safety envelope (TDS &le; 450 ppm, turbidity &lt; 5 NTU, temp &le; 45 &deg;C, level 20&ndash;85%). Chart: Isolation Forest score (illustrative demo).
+            </p>
+            <div id="dashKnownFaultLine" style="display:none;">
+                Known fault (labeled): <span id="dashKnownFaultText"></span>
+                <small>7–8 Oct wiring-fault episode, weak label — not an IF prediction.</small>
+            </div>
+            <div class="chart-legend-strip">
+                <span class="legend-item"><span class="legend-box-hist" style="background: #34d399;"></span> Health Score</span>
+                <span class="legend-item"><span class="legend-box-fc" style="background: #f87171; border-top: 1px dashed #f87171;"></span> Alert Line</span>
+            </div>
+            <div class="chart-container" style="position: relative; height: 230px; width: 100%;">
+                <canvas id="dashAnomalySignalChart" role="img" aria-label="Chart of Isolation Forest health score against the alert line"></canvas>
+            </div>
+        </section>
+
+        <!-- Row 3 Left: System Status Single Consolidated Block -->
+        <section class="dash-system-status-card" aria-label="System Status & Hardware Pipeline">
+            <div class="head">
+                <div class="head-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" style="color: #0ea5e9;">
+                        <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                        <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                        <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                        <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                    </svg>
+                    <h2>System Status</h2>
+                </div>
+                <span class="status-active-badge" id="dashSystemBadge">
+                    <span style="width: 6px; height: 6px; border-radius: 50%; background: #94a3b8;"></span>
+                    <span id="dashSystemBadgeText">Loading…</span>
+                </span>
+            </div>
+            <div class="system-status-list">
+                <div class="system-status-row">
+                    <div class="status-row-left">
+                        <strong>ESP32 Edge Node 01</strong>
+                    </div>
+                    <span class="status-chip-online" id="dashEsp32RowStatus">● —</span>
+                </div>
+
+                <div class="system-status-row">
+                    <div class="status-row-left">
+                        <strong>Cloud API &amp; Ingestion</strong>
+                    </div>
+                    <span class="status-chip-online" id="dashCloudRowStatus">● —</span>
+                </div>
+
+                <div class="system-status-row">
+                    <div class="status-row-left">
+                        <strong>TiDB Cloud Database</strong>
+                    </div>
+                    <span class="status-chip-online" id="dashDbRowStatus">● —</span>
+                </div>
+
+                <div class="system-status-row">
+                    <div class="status-row-left">
+                        <strong>ML Dual Pipeline</strong>
+                    </div>
+                    <span class="status-chip-online" id="dashMlRowStatus">● —</span>
+                </div>
+
+                <div class="system-status-row">
+                    <div class="status-row-left">
+                        <strong>12V Pump Interlock</strong>
+                    </div>
+                    <span class="status-chip-online">● Interlocked</span>
+                </div>
+            </div>
+            <div class="system-status-footer">
+                <span>Node ESP32-TK-01</span>
+                <a href="{{ url_for('system_overview') }}">Full Architecture &rarr;</a>
+            </div>
+        </section>
+
+        <!-- Row 3 Right: System Alerts Log -->
+        <section class="system-alerts-panel" aria-label="Recent alerts">
+            <div class="alerts-panel-head">
+                <h2>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" style="color: var(--dash-cyan, #22d3ee);">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    Recent alerts
+                </h2>
+                <!-- Dec 3 fix 17: "…" while the count loads — never a bare
+                     "—" that reads as an error. dashboard.js fills the
+                     real count. -->
+                <a href="{{ url_for('alerts_page') }}">Alerts Center (<span id="dashAlertCountBadge">…</span> unread) &rarr;</a>
+            </div>
+            <!-- Real alerts only: filled by dashboard.js from /api/web/alerts
+                 (the same feed as the Alerts page). Never static entries —
+                 the old "Automated Ingestion Cycle" / "LSTM Forecast Updated"
+                 rows implied recent activity that never happened. -->
+            <p class="portal-panel-sub" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;margin:0 0 10px;">Latest threshold-breach alerts. Dismiss or review them in the Alerts Center.</p>
+            <div class="alert-feed-list" id="dashAlertFeedList">
+                <div class="alert-feed-item">
+                    <div class="alert-feed-copy">
+                        <strong>Loading alerts…</strong>
+                        <small>If the cloud backend is waking up, this can take a moment — nothing here is shown as live until it loads.</small>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Interactive Hardware Telemetry Inspector Modal -->
+    <div id="telemetryInspectorModal" class="telemetry-inspector-overlay" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true" style="display: none;">
+        <div class="telemetry-inspector-dialog">
+            <div class="inspector-header">
+                <div class="inspector-title-row">
+                    <span class="inspector-icon" id="inspectorIcon" aria-hidden="true"></span>
+                    <div>
+                        <h3 id="inspectorTitle">Sensor details</h3>
+                        <small id="inspectorSubtitle">Hardware telemetry</small>
+                    </div>
+                </div>
+                <button type="button" class="inspector-close-btn" id="inspectorCloseBtn" aria-label="Close inspector">&times;</button>
+            </div>
+            <div class="inspector-body">
+                <div class="inspector-stat-grid">
+                    <div class="inspector-stat-card">
+                        <label>Last known value</label>
+                        <strong id="inspectorLiveVal">—</strong>
+                    </div>
+                    <div class="inspector-stat-card">
+                        <label>Hardware Pinout</label>
+                        <strong id="inspectorPinout">Trig: GPIO 5 | Echo: GPIO 18</strong>
+                    </div>
+                    <div class="inspector-stat-card">
+                        <label>WHO Guideline</label>
+                        <strong id="inspectorStandard">Optimal: 40% - 85%</strong>
+                    </div>
+                    <div class="inspector-stat-card">
+                        <label>Conversion Formula</label>
+                        <strong id="inspectorFormula">Level% = ((40cm - dist) / 35cm) * 100</strong>
+                    </div>
+                </div>
+                <div class="inspector-desc-box" id="inspectorDescription">
+                    The Level sensor waterproof transducer emits 40kHz ultrasonic burst pulses. The return echo time is measured with microsecond resolution on the ESP32 to deduce real-time tank distance and fluid volume.
+                </div>
+            </div>
+            <div class="inspector-footer">
+                <span class="inspector-badge" id="inspectorHealthBadge">● Last known value — sensor offline</span>
+                <button type="button" class="btn-inspector-action" id="inspectorDismissBtn">Got it</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dec 3 fix 7 — Tank Dimensions modal. Opened by the gauge (whose
+         label promises tank dimensions). Values are the gauge's own —
+         estimated capacity (level × 10 L, prototype can), current level,
+         and the Low 20% / Normal 78% / Full 85% thresholds printed under
+         the gauge. No tank dimensions are invented: there is no measured
+         tank volume in the code, so capacity stays the prototype estimate
+         and says so. -->
+    <div id="tankDimsModal" class="telemetry-inspector-overlay" role="dialog" aria-modal="true" aria-labelledby="tankDimsTitle" aria-hidden="true" style="display: none;">
+        <div class="telemetry-inspector-dialog">
+            <div class="inspector-header">
+                <div class="inspector-title-row">
+                    <span class="inspector-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 2s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12Z"/><path d="M8.5 14.5c.7 1.5 1.9 2.3 3.5 2.3"/></svg>
+                    </span>
+                    <div>
+                        <h3 id="tankDimsTitle">Tank dimensions (prototype can)</h3>
+                        <small>Capacity &amp; level thresholds — values from the gauge</small>
+                    </div>
+                </div>
+                <button type="button" class="inspector-close-btn" id="tankDimsCloseBtn" aria-label="Close tank dimensions">&times;</button>
+            </div>
+            <div class="inspector-body">
+                <div class="inspector-stat-grid">
+                    <div class="inspector-stat-card">
+                        <label>Estimated Capacity</label>
+                        <strong id="tankDimsCapacity">—</strong>
+                    </div>
+                    <div class="inspector-stat-card">
+                        <span class="inspector-stat-label">Last known level</span>
+                        <strong id="tankDimsLevel">—</strong>
+                    </div>
+                    <div class="inspector-stat-card">
+                        <label>Low Alert</label>
+                        <strong>Below 20%</strong>
+                    </div>
+                    <div class="inspector-stat-card">
+                        <label>Full Stop</label>
+                        <strong>Above 85%</strong>
+                    </div>
+                </div>
+                <div class="inspector-desc-box">
+                    Thresholds as printed under the gauge: Low 20%, Normal 78%, Full 85%. Estimated capacity is level &times; 10 L for the prototype can (45.4% &asymp; 454 L) — a prototype estimate, not a measured tank volume.
+                </div>
+            </div>
+            <div class="inspector-footer">
+                <span class="inspector-badge">● Prototype can — dimensions estimated</span>
+                <button type="button" class="btn-inspector-action" id="tankDimsDismissBtn">Got it</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

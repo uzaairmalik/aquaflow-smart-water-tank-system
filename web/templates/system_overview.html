@@ -1,0 +1,758 @@
+{% extends "base.html" %}
+{% block title %}System Overview · AquaFlow{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* System Overview Specialized Styles */
+    .arch-hero-banner {
+        background: linear-gradient(135deg, rgba(14, 165, 233, 0.14) 0%, rgba(99, 102, 241, 0.09) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 20px;
+        padding: 24px;
+        margin-bottom: 22px;
+        backdrop-filter: blur(12px);
+    }
+    .arch-hero-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+    .arch-hero-title {
+        margin: 0 0 6px 0;
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.02em;
+    }
+    .arch-hero-sub {
+        margin: 0;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.86rem;
+        max-width: 760px;
+        line-height: 1.5;
+    }
+
+    /* Live Health & Ping Metrics Row */
+    .arch-ping-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+    @media (max-width: 900px) {
+        .arch-ping-row { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 500px) {
+        .arch-ping-row { grid-template-columns: 1fr; }
+    }
+    .arch-ping-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 16px;
+        padding: 14px 16px;
+        backdrop-filter: blur(12px);
+    }
+    .arch-ping-card small {
+        display: block;
+        font-size: 0.70rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+        margin-bottom: 4px;
+    }
+    .arch-ping-card strong {
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .arch-ping-card span.sub {
+        display: block;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        color: #38bdf8;
+        margin-top: 3px;
+    }
+
+    /* 4-Tier Architectural Stack Grid */
+    .arch-tiers-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 20px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 960px) {
+        .arch-tiers-grid { grid-template-columns: 1fr; }
+    }
+    .arch-tier-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 22px;
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .arch-tier-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 14px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .arch-tier-badge {
+        font-size: 0.70rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        padding: 4px 10px;
+        border-radius: 9999px;
+        background: rgba(14, 165, 233, 0.15);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        color: #38bdf8;
+    }
+    .arch-tier-head h3 {
+        margin: 0 0 4px 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .arch-tier-head p {
+        margin: 0;
+        font-size: 0.80rem;
+        color: var(--text-secondary, #94a3b8);
+    }
+    .arch-spec-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .arch-spec-item {
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 12px;
+        padding: 10px 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.78rem;
+    }
+    .arch-spec-item span.lbl {
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .arch-spec-item span.val {
+        color: var(--text-primary, #fff);
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 700;
+    }
+
+    /* Database Schema Card */
+    .arch-schema-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 22px;
+        backdrop-filter: blur(12px);
+        margin-bottom: 24px;
+    }
+    .arch-schema-card h3 {
+        margin: 0 0 6px 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .arch-schema-table-wrap {
+        overflow-x: auto;
+        margin-top: 14px;
+    }
+    .schema-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.80rem;
+        text-align: left;
+    }
+    .schema-table th {
+        padding: 10px 12px;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.70rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .schema-table td {
+        padding: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        color: var(--text-primary, #fff);
+    }
+    .field-tag {
+        font-family: 'JetBrains Mono', monospace;
+        color: #38bdf8;
+        font-weight: 700;
+        background: rgba(14, 165, 233, 0.12);
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+
+    /* Project Credits Card */
+    .arch-credits-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 22px;
+        backdrop-filter: blur(12px);
+    }
+    .credits-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        margin-top: 14px;
+    }
+    @media (max-width: 768px) {
+        .credits-grid { grid-template-columns: 1fr; }
+    }
+    .credit-box {
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        padding: 14px;
+    }
+    .credit-box small {
+        display: block;
+        font-size: 0.70rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #38bdf8;
+        margin-bottom: 4px;
+    }
+    .credit-box strong {
+        display: block;
+        font-size: 0.95rem;
+        color: var(--text-primary, #fff);
+    }
+    .credit-box span {
+        font-size: 0.74rem;
+        color: var(--text-secondary, #94a3b8);
+    }
+
+    /* Light Theme Overrides for System Overview */
+    [data-theme="light"] .arch-hero-banner {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .arch-hero-title {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .arch-hero-sub {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .arch-ping-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+    }
+    [data-theme="light"] .arch-ping-card small {
+        color: #64748B !important;
+    }
+    [data-theme="light"] .arch-ping-card strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .arch-ping-card span.sub {
+        color: #0284C7 !important;
+    }
+    [data-theme="light"] .arch-tier-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+        /* Defect 24: the blur over the dark page backdrop kept the cards
+           looking navy in light mode — drop it so the white is solid. */
+        backdrop-filter: none !important;
+    }
+    [data-theme="light"] .arch-tier-foot {
+        border-top-color: #E2E8F0 !important;
+        color: #64748B !important;
+    }
+    [data-theme="light"] .arch-tier-head {
+        border-bottom-color: var(--text-primary) !important;
+    }
+    [data-theme="light"] .arch-tier-head h3 {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .arch-tier-head p {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .arch-tier-badge {
+        background: #E0F2FE !important;
+        border-color: #BAE6FD !important;
+        color: #0284C7 !important;
+    }
+    [data-theme="light"] .arch-spec-item {
+        background: #F8FAFC !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    [data-theme="light"] .arch-spec-item span.lbl {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .arch-spec-item span.val {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .arch-schema-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .arch-schema-card h3 {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .schema-table th {
+        color: #64748B !important;
+        border-bottom-color: var(--text-primary) !important;
+    }
+    [data-theme="light"] .schema-table td {
+        color: #1E293B !important;
+        border-bottom-color: #F1F5F9 !important;
+    }
+    [data-theme="light"] .field-tag {
+        background: #E0F2FE !important;
+        color: #0369A1 !important;
+    }
+    [data-theme="light"] .arch-credits-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .credit-box {
+        background: #F8FAFC !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    [data-theme="light"] .credit-box small {
+        color: #0284C7 !important;
+    }
+    [data-theme="light"] .credit-box strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .credit-box span {
+        color: #64748B !important;
+    }
+
+    /* Perfection pass 2026-12-11 (portal worker): AA light-theme variants
+       for JS-painted status colours (inline colours serialise as rgb()),
+       44px targets, visible focus, reduced motion. Ratios on white:
+       amber #92400e 7.09, red #b91c1c 6.47, green #047857 5.48,
+       sky #0369a1 5.93, cyan #0e7490 5.36, neutral #475569 7.58. */
+    [data-theme="light"] [style*="rgb(251, 191, 36)"] { color: #92400e !important; }
+    [data-theme="light"] [style*="rgb(248, 113, 113)"] { color: #b91c1c !important; }
+    [data-theme="light"] [style*="rgb(52, 211, 153)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(56, 189, 248)"] { color: #0369a1 !important; }
+    [data-theme="light"] [style*="rgb(34, 211, 238)"] { color: #0e7490 !important; }
+    [data-theme="light"] [style*="rgb(148, 163, 184)"] { color: #475569 !important; }
+    [data-theme="light"] [style*="rgb(16, 185, 129)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(239, 68, 68)"] { color: #b91c1c !important; }
+    button, [role="button"], a.btn, input, select { min-height: 44px; }
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    select:focus-visible, [tabindex]:focus-visible {
+        outline: 3px solid #38bdf8; outline-offset: 2px;
+    }
+    [data-theme="light"] button:focus-visible, [data-theme="light"] a:focus-visible,
+    [data-theme="light"] input:focus-visible, [data-theme="light"] select:focus-visible,
+    [data-theme="light"] [tabindex]:focus-visible { outline-color: #0369a1; }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+    @media (max-width: 480px) { .chart-container { height: 220px !important; } }
+
+
+    [data-theme="light"] .arch-hero-row span[style] { color: #0369a1 !important; }
+    [data-theme="light"] .arch-schema-card span[style] { color: #0369a1 !important; }
+    [data-theme="light"] .arch-ping-card strong span { color: #475569 !important; }
+    .schema-table td, .schema-table th { font-variant-numeric: tabular-nums; }
+    @media (max-width: 640px) {
+        .arch-schema-table-wrap { overflow-x: auto; }
+        .schema-table { min-width: 620px; }
+        .arch-hero-banner, .arch-tier-card, .arch-schema-card, .arch-credits-card { padding: 18px; }
+    }
+
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="system-overview-page">
+    {% include 'components/portal_nav.html' %}
+
+    <!-- Architecture Hero Header Banner -->
+    <section class="arch-hero-banner" aria-label="System Architecture Overview Header">
+        <div class="arch-hero-row">
+            <div>
+                <h2 class="arch-hero-title">How AquaFlow Works</h2>
+                <p class="arch-hero-sub">From tank sensor to this screen: ESP32 sensing, a Flask telemetry API on Render, TiDB Cloud storage, LSTM + Isolation Forest models, and web (Azure) and mobile clients.</p>
+                <p class="arch-hero-sub">Last known reading: {{ overview_status.last_reading_label }}{% if overview_status.last_reading_is_canonical %} (recorded last reading — not live){% endif %} · status checked {{ overview_status.checked_at_label }}</p>
+            </div>
+            <div>
+                <span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; background: rgba(14, 165, 233, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 9999px; color: #38bdf8; font-size: 0.76rem; font-weight: 700; text-transform: uppercase;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+                    COMSATS Abbottabad &bull; FYP 2023–2027
+                </span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Real-time Service Health & Ping Metrics -->
+    <section class="arch-ping-row" aria-label="System Health Metrics">
+        <article class="arch-ping-card">
+            <small>1 · Tank sensor</small>
+            <strong id="pingSensorStrong"><span style="color: #94a3b8;">●</span> —</strong>
+            <span class="sub" id="pingSensorSub">Checking sensor link…</span>
+        </article>
+        <article class="arch-ping-card">
+            <small>2 · Backend API</small>
+            <strong><span style="color: {{ '#34d399' if overview_status.backend_reachable_recently else '#f59e0b' }};">●</span> Flask 3.0 / Gunicorn</strong>
+            <span class="sub">{% if overview_status.backend_reachable_recently %}Backend answered recently{% if overview_status.backend_last_success_label %} ({{ overview_status.backend_last_success_label }}){% endif %}{% else %}Backend not confirmed reachable in this server session — it may be waking from sleep{% endif %} · Render HTTPS, web portal on Azure</span>
+        </article>
+        <article class="arch-ping-card">
+            <small>3 · Database</small>
+            <strong><span style="color: #94a3b8;">●</span> TiDB Cloud (SSL)</strong>
+            <span class="sub">Encrypted connection (SSL) · not checked directly from this page</span>
+        </article>
+        <article class="arch-ping-card">
+            <small>4 · ML models</small>
+            <strong><span style="color: #94a3b8;">●</span> LSTM + Isolation Forest</strong>
+            <span class="sub">6-step forecast · anomaly check · model state is shown on the Predictions page, not claimed here</span>
+        </article>
+    </section>
+
+    <!-- 4-Tier Comprehensive Architectural Breakdown -->
+    <section class="arch-tiers-grid" aria-label="Architectural Tiers Breakdown">
+        <!-- Tier 1: Sensing & Edge Actuation -->
+        <article class="arch-tier-card">
+            <div>
+                <div class="arch-tier-head">
+                    <div>
+                        <h3>1 · Sensing &amp; edge hardware</h3>
+                        <p>Collects water data and controls the pump</p>
+                    </div>
+                    <span class="arch-tier-badge">Embedded Edge</span>
+                </div>
+                <div class="arch-spec-list">
+                    <div class="arch-spec-item">
+                        <span class="lbl">Microcontroller MCU</span>
+                        <span class="val">ESP32-WROOM-32D (240 MHz dual-core)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Water Level Sensor</span>
+                        <span class="val">JSN-SR04T (40 kHz waterproof, ±0.3 cm)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Dissolved Solids (TDS)</span>
+                        <span class="val">TDS sensor (0–1000 ppm)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Water Cloudiness Sensor</span>
+                        <span class="val">TS-300B Infrared Attenuation (0–4.5V ADC)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Temperature Sensor</span>
+                        <span class="val">DS18B20 1-Wire Digital Bus (±0.5°C)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Pump Switch</span>
+                        <span class="val">Pump relay (protected circuit)</span>
+                    </div>
+                </div>
+            </div>
+            <div class="arch-tier-foot" style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px;">
+                <span>Sampling: multi-sample averaging &bull; Ingestion: HTTPS REST payload</span>
+            </div>
+        </article>
+
+        <!-- Tier 2: Cloud Ingestion & Edge Automation API -->
+        <article class="arch-tier-card">
+            <div>
+                <div class="arch-tier-head">
+                    <div>
+                        <h3>2 · Backend API (Render)</h3>
+                        <p>Receives sensor data and applies safety rules</p>
+                    </div>
+                    <span class="arch-tier-badge">WSGI Cloud</span>
+                </div>
+                <div class="arch-spec-list">
+                    <div class="arch-spec-item">
+                        <span class="lbl">Application Framework</span>
+                        <span class="val">Python 3.11 / Flask 3.0.3 / Werkzeug</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">WSGI Production Server</span>
+                        <span class="val">Gunicorn — backend API on Render</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Data Receiving</span>
+                        <span class="val">Authenticated HTTPS ingestion</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Pump Commands</span>
+                        <span class="val">Dispatches pump commands to the ESP32</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Safety Rules</span>
+                        <span class="val">Low water (&lt;20%) &bull; Tank full (&gt;85%) auto-stop</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Security</span>
+                        <span class="val">Password-protected &bull; Encrypted connection</span>
+                    </div>
+                </div>
+            </div>
+            <div class="arch-tier-foot" style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px;">
+                <span>Cold starts can delay the first response; pages label last-known data while it wakes</span>
+            </div>
+        </article>
+
+        <!-- Tier 3: High-Availability Database & ML Dual Pipeline -->
+        <article class="arch-tier-card">
+            <div>
+                <div class="arch-tier-head">
+                    <div>
+                        <h3>3 · Database &amp; ML models</h3>
+                        <p>Secure storage + smart analysis</p>
+                    </div>
+                    <span class="arch-tier-badge">Storage &amp; ML</span>
+                </div>
+                <div class="arch-spec-list">
+                    <div class="arch-spec-item">
+                        <span class="lbl">Managed Relational DB</span>
+                        <span class="val">TiDB Cloud, MySQL-compatible (SSL)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Main Storage</span>
+                        <span class="val">sensor_readings table</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Water Forecast</span>
+                        <span class="val">LSTM, 10-reading lookback (ONNX)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Problem Detection</span>
+                        <span class="val">Isolation Forest anomaly check</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Training Data</span>
+                        <span class="val">9,594-row Sep 2026 export (mixed-era)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Command &amp; Alerts Tables</span>
+                        <span class="val"><code>pump_commands</code> &bull; <code>alerts</code> &bull; <code>fcm_tokens</code></span>
+                    </div>
+                </div>
+            </div>
+            <div class="arch-tier-foot" style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px;">
+                <span>Persistence: InnoDB storage &bull; SSL-encrypted connections</span>
+            </div>
+        </article>
+
+        <!-- Tier 4: Client Presentation (Web & Flutter Mobile) -->
+        <article class="arch-tier-card">
+            <div>
+                <div class="arch-tier-head">
+                    <div>
+                        <h3>4 · Web &amp; mobile clients</h3>
+                        <p>Web Operations Dashboard &amp; Flutter Android Mobile App</p>
+                    </div>
+                    <span class="arch-tier-badge">Presentation</span>
+                </div>
+                <div class="arch-spec-list">
+                    <div class="arch-spec-item">
+                        <span class="lbl">Web Dashboard Architecture</span>
+                        <span class="val">Flask/Jinja2 on Azure App Service, CSS, Chart.js 4.4</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Visual Animations</span>
+                        <span class="val">CSS tank gauge &amp; chart animations</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Audio Alerting Synthesizer</span>
+                        <span class="val">Web Audio API alert chime</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Mobile Application</span>
+                        <span class="val">Flutter &amp; Dart (Material 3 Android App)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Push Dispatch Gateway</span>
+                        <span class="val">Firebase Cloud Messaging (FCM Topic: tank_alerts)</span>
+                    </div>
+                    <div class="arch-spec-item">
+                        <span class="lbl">Theme System</span>
+                        <span class="val">Dark / light theme</span>
+                    </div>
+                </div>
+            </div>
+            <div class="arch-tier-foot" style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px;">
+                <span>Responsive desktop, tablet and mobile layouts</span>
+            </div>
+        </article>
+    </section>
+
+    <!-- Canonical Database Schema Breakdown -->
+    <section class="arch-schema-card" aria-label="Database schema">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <h3>Database schema — sensor_readings</h3>
+                <small style="color: var(--text-secondary, #94a3b8);">One row per ESP32 reading: four sensor values, pump state and timestamp.</small>
+            </div>
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; color: #38bdf8; background: rgba(14, 165, 233, 0.15); border: 1px solid rgba(56, 189, 248, 0.3); padding: 3px 10px; border-radius: 6px;">
+                Storage: TiDB Cloud SSL
+            </span>
+        </div>
+        <div class="arch-schema-table-wrap">
+            <table class="schema-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Field Name</th>
+                        <th scope="col">SQL Type</th>
+                        <th scope="col">Physical Hardware Source</th>
+                        <th scope="col">Operational Range</th>
+                        <th scope="col">Role in Platform</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="field-tag">level_pct</span></td>
+                        <td>FLOAT NOT NULL</td>
+                        <td>JSN-SR04T ultrasonic sensor (40 kHz)</td>
+                        <td>0.0% – 100.0%</td>
+                        <td>Tank capacity, 54 s forecast (6 steps), and dry-run/overflow cutoff interlocks</td>
+                    </tr>
+                    <tr>
+                        <td><span class="field-tag">tds_raw</span></td>
+                        <td>FLOAT NOT NULL</td>
+                        <td>Analog Dissolved Solids (TDS) Probe</td>
+                        <td>0 – 1200 ppm</td>
+                        <td>Water-quality index &bull; envelope flags TDS above 450 ppm</td>
+                    </tr>
+                    <tr>
+                        <td><span class="field-tag">turbidity_v</span></td>
+                        <td>FLOAT NOT NULL</td>
+                        <td>TS-300B Optical Phototransistor</td>
+                        <td>0.0 – 4.5 V (0–100 NTU)</td>
+                        <td>Measures suspended particulates and water clarity degradation</td>
+                    </tr>
+                    <tr>
+                        <td><span class="field-tag">temperature_c</span></td>
+                        <td>FLOAT NOT NULL</td>
+                        <td>DS18B20 1-Wire Digital Probe</td>
+                        <td>-10.0°C – 60.0°C</td>
+                        <td>TDS temperature compensation &bull; thermal safety cutoff (&gt; 45°C)</td>
+                    </tr>
+                    <tr>
+                        <td><span class="field-tag">pump</span></td>
+                        <td>TINYINT(1) / BOOL</td>
+                        <td>5V Songle Relay Coil (GPIO26)</td>
+                        <td>0 (OFF) or 1 (ON)</td>
+                        <td>Tracks closed-loop motor status &amp; manual operator actuation cycles</td>
+                    </tr>
+                    <tr>
+                        <td><span class="field-tag">created_at</span></td>
+                        <td>TIMESTAMP DEFAULT NOW()</td>
+                        <td>TiDB Cloud server clock</td>
+                        <td>UTC ISO-8601</td>
+                        <td>Time-series indexing, history and alert audit logs</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Project Academic Context & Team Credits -->
+    <section class="arch-credits-card" aria-label="Academic Project Team and Supervisors">
+        <h3 style="margin: 0 0 4px 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary, #fff);">COMSATS University Islamabad, Abbottabad Campus</h3>
+        <p style="margin: 0; color: var(--text-secondary, #94a3b8); font-size: 0.82rem;">Final Year Project (FYP 2023–2027) &bull; Department of Computer Science</p>
+        <div class="credits-grid">
+            <div class="credit-box">
+                <small>Lead Developer &bull; Web, Cloud &amp; ML</small>
+                <strong>Uzair Malik</strong>
+                <span>Website frontend + backend (Flask web portal on Azure, telemetry API on Render), ML: LSTM forecasting &amp; Isolation Forest anomaly detection</span>
+            </div>
+            <div class="credit-box">
+                <small>Co-Developer &bull; Mobile App</small>
+                <strong>Syed Faraz Ahmad Shah</strong>
+                <span>Flutter Android app: monitoring, pump control &amp; FCM dispatch (handset delivery not demonstrated)</span>
+            </div>
+            <div class="credit-box">
+                <small>Co-Developer &bull; IoT Hardware</small>
+                <strong>Usman Ali Khan</strong>
+                <span>ESP32 sensor node: water level, TDS, turbidity &amp; temperature sensors, pump relay wiring</span>
+            </div>
+            <div class="credit-box" style="grid-column: 1 / -1;">
+                <small>Project Supervision</small>
+                <strong>Ms. Ayesha Irshad</strong>
+                <span>Assistant Professor, Department of Computer Science &bull; COMSATS University Islamabad, Abbottabad Campus</span>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Sensor-link card: painted from the shared poller (app.js
+    // dispatches aquaflow:data / aquaflow:offline). Before this, no
+    // script touched these ids and the card said "Checking…" forever.
+    (function () {
+        const strong = document.getElementById('pingSensorStrong');
+        const sub = document.getElementById('pingSensorSub');
+        if (!strong || !sub) return;
+        let settled = false;
+        const paint = (dot, label, detail) => {
+            settled = true;
+            strong.innerHTML = '';
+            const dotEl = document.createElement('span');
+            dotEl.style.color = dot;
+            dotEl.textContent = '●';
+            strong.append(dotEl, document.createTextNode(' ' + label));
+            sub.textContent = detail;
+        };
+        const ageText = (secs) => {
+            if (secs == null || !Number.isFinite(Number(secs))) return 'age unknown';
+            const s = Math.max(0, Math.round(Number(secs)));
+            if (s < 120) return s + 's ago';
+            if (s < 7200) return Math.round(s / 60) + ' min ago';
+            if (s < 172800) return Math.round(s / 3600) + 'h ago';
+            return Math.round(s / 86400) + ' days ago';
+        };
+        window.addEventListener('aquaflow:data', (e) => {
+            const d = e.detail || {};
+            const stale = d.system_status === 'stale' || d.data_source === 'stale'
+                || d.stale === true
+                || (d.last_reading_age_seconds != null && Number(d.last_reading_age_seconds) > 120);
+            if (stale) {
+                paint('#fbbf24', 'Sensor offline — last known',
+                    'Last reading ' + ageText(d.last_reading_age_seconds) + ' · ESP32-TK-01');
+            } else if (d.data_available !== false && d.sensors) {
+                paint('#34d399', 'Sensor live',
+                    'Last reading ' + ageText(d.last_reading_age_seconds) + ' · ESP32-TK-01');
+            } else {
+                paint('#fbbf24', 'Sensor state unknown', 'No reading in the latest backend answer');
+            }
+        });
+        window.addEventListener('aquaflow:offline', () => {
+            paint('#f87171', 'Sensor state unknown', 'Backend unreachable — cannot check the sensor link');
+        });
+        setTimeout(() => {
+            if (!settled) paint('#94a3b8', 'Sensor state unknown',
+                'No answer yet — the backend may be waking from sleep');
+        }, 35000);
+    })();
+</script>
+{% endblock %}

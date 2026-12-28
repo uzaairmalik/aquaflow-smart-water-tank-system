@@ -1,0 +1,532 @@
+{% extends "base.html" %}
+{% block title %}Water Quality · AquaFlow{% endblock %}
+
+{% block extra_css %}
+<style>
+    .quality-page {
+        max-width: 1536px;
+        margin: 0 auto;
+        width: 100%;
+    }
+
+    /* Category Banner */
+    .quality-head-banner {
+        margin-bottom: 22px;
+    }
+    .quality-page-tag {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--dash-blue, #0ea5e9);
+        display: block;
+        margin-bottom: 4px;
+    }
+    .quality-title {
+        font-size: clamp(1.4rem, 2.2vw, 1.85rem);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        color: var(--text-primary, #fff);
+        margin: 0 0 6px 0;
+    }
+    .quality-desc {
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.84rem;
+        max-width: 820px;
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    /* 3 Primary Sensor Explanation Cards */
+    .sensor-expl-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 900px) {
+        .sensor-expl-grid { grid-template-columns: 1fr; }
+    }
+    .sensor-expl-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 20px;
+        backdrop-filter: blur(12px);
+    }
+    .sensor-expl-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+    }
+    .sensor-expl-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+    }
+    .sensor-expl-card strong {
+        display: block;
+        font-size: 1rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .sensor-expl-card p {
+        font-size: 0.78rem;
+        color: var(--text-secondary, #94a3b8);
+        line-height: 1.5;
+        margin: 0 0 12px 0;
+    }
+    .sensor-spec-strip {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        /* Wrap instead of truncating: "Calibrated Range: 0 - 100 NTU" was
+           being cut to "Calibrated Range: 0" on narrow cards. */
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 0.74rem;
+    }
+    .sensor-spec-strip span { color: var(--text-secondary, #94a3b8); }
+    .sensor-spec-strip strong { color: var(--dash-cyan, #22d3ee); font-family: 'JetBrains Mono', monospace; }
+
+    /* Badge styles (same palette as the dashboard page, which defines
+       these classes only for itself — the Quality page needs its own). */
+    .badge-potable, .badge-clear {
+        background: rgba(16, 185, 129, 0.15);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #34d399;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        font-size: 0.72rem;
+        white-space: nowrap;
+    }
+    .badge-digital {
+        background: rgba(245, 158, 11, 0.15);
+        border: 1px solid rgba(245, 158, 11, 0.35);
+        color: #fbbf24;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        font-size: 0.72rem;
+        white-space: nowrap;
+    }
+    .badge-alert {
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        color: #f87171;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        font-size: 0.72rem;
+        white-space: nowrap;
+    }
+    .quality-hub-grid {
+        display: grid;
+        grid-template-columns: 340px 1fr;
+        gap: 20px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 960px) {
+        .quality-hub-grid { grid-template-columns: 1fr; }
+    }
+    .wqi-gauge-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 24px;
+        text-align: center;
+        backdrop-filter: blur(12px);
+    }
+    .wqi-circle-wrap {
+        position: relative;
+        width: 180px;
+        height: 180px;
+        margin: 0 auto 16px auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .wqi-circle-svg {
+        width: 100%;
+        height: 100%;
+        transform: rotate(-90deg);
+    }
+    .wqi-bg-ring {
+        fill: none;
+        stroke: rgba(255, 255, 255, 0.08);
+        stroke-width: 14;
+    }
+    .wqi-fill-ring {
+        fill: none;
+        stroke: #10b981;
+        stroke-width: 14;
+        stroke-linecap: round;
+        stroke-dasharray: 471;
+        stroke-dashoffset: 47;
+        transition: stroke-dashoffset 0.8s ease;
+        filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.5));
+    }
+    .wqi-text-content {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    .wqi-text-content strong {
+        font-size: 2.4rem;
+        font-weight: 900;
+        color: var(--text-primary, #fff);
+        line-height: 1;
+    }
+    .wqi-text-content span {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #34d399;
+        text-transform: uppercase;
+        margin-top: 4px;
+    }
+
+    /* Live Quality Readout 4 Cards */
+    .quality-readouts-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px;
+    }
+    @media (max-width: 600px) {
+        .quality-readouts-grid { grid-template-columns: 1fr; }
+    }
+    .q-metric-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 18px;
+        padding: 20px;
+        backdrop-filter: blur(12px);
+    }
+    .q-metric-card label {
+        display: block;
+        font-size: 0.70rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-secondary, #94a3b8);
+        margin-bottom: 6px;
+    }
+    .q-metric-card strong {
+        display: block;
+        font-size: 1.85rem;
+        font-weight: 900;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.02em;
+        margin-bottom: 6px;
+    }
+    .q-metric-card strong em {
+        font-size: 0.95rem;
+        font-style: normal;
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 600;
+    }
+    .q-metric-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.74rem;
+    }
+
+    /* WHO Guidelines Table */
+    .who-table-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 22px;
+        padding: 24px;
+        backdrop-filter: blur(14px);
+        margin-bottom: 24px;
+    }
+    .who-table-card h3 {
+        margin: 0 0 14px 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .who-standards-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.80rem;
+    }
+    .who-standards-table th {
+        text-align: left;
+        padding: 10px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 800;
+        text-transform: uppercase;
+        font-size: 0.70rem;
+    }
+    .who-standards-table td {
+        padding: 12px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        color: var(--text-primary, #fff);
+    }
+
+    /* Light Mode Overrides */
+    [data-theme="light"] .sensor-expl-card,
+    [data-theme="light"] .wqi-gauge-card,
+    [data-theme="light"] .q-metric-card,
+    [data-theme="light"] .who-table-card {
+        background: #ffffff !important;
+        border-color: var(--text-secondary) !important;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+    [data-theme="light"] .quality-title,
+    [data-theme="light"] .sensor-expl-card strong,
+    [data-theme="light"] .wqi-text-content strong,
+    [data-theme="light"] .q-metric-card strong,
+    [data-theme="light"] .who-table-card h3,
+    [data-theme="light"] .who-standards-table td {
+        color: #0f172a !important;
+    }
+    [data-theme="light"] .wqi-bg-ring {
+        stroke: #e2e8f0 !important;
+    }
+
+    /* Perfection pass 2026-12-11 (portal worker): AA light-theme variants
+       for JS-painted status colours (inline colours serialise as rgb()),
+       44px targets, visible focus, reduced motion. Ratios on white:
+       amber #92400e 7.09, red #b91c1c 6.47, green #047857 5.48,
+       sky #0369a1 5.93, cyan #0e7490 5.36, neutral #475569 7.58. */
+    [data-theme="light"] [style*="rgb(251, 191, 36)"] { color: #92400e !important; }
+    [data-theme="light"] [style*="rgb(248, 113, 113)"] { color: #b91c1c !important; }
+    [data-theme="light"] [style*="rgb(52, 211, 153)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(56, 189, 248)"] { color: #0369a1 !important; }
+    [data-theme="light"] [style*="rgb(34, 211, 238)"] { color: #0e7490 !important; }
+    [data-theme="light"] [style*="rgb(148, 163, 184)"] { color: #475569 !important; }
+    [data-theme="light"] [style*="rgb(16, 185, 129)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(239, 68, 68)"] { color: #b91c1c !important; }
+    button, [role="button"], a.btn, input, select { min-height: 44px; }
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    select:focus-visible, [tabindex]:focus-visible {
+        outline: 3px solid #38bdf8; outline-offset: 2px;
+    }
+    [data-theme="light"] button:focus-visible, [data-theme="light"] a:focus-visible,
+    [data-theme="light"] input:focus-visible, [data-theme="light"] select:focus-visible,
+    [data-theme="light"] [tabindex]:focus-visible { outline-color: #0369a1; }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+    @media (max-width: 480px) { .chart-container { height: 220px !important; } }
+
+
+    [data-theme="light"] .quality-desc, [data-theme="light"] .sensor-expl-card p,
+    [data-theme="light"] .sensor-expl-card small, [data-theme="light"] .wqi-gauge-card p,
+    [data-theme="light"] .q-metric-footer span { color: #475569 !important; }
+    [data-theme="light"] .who-standards-table th { color: #475569 !important;
+        border-bottom-color: #cbd5e1 !important; }
+    [data-theme="light"] .who-standards-table td { border-bottom-color: #e2e8f0 !important; }
+    [data-theme="light"] .quality-head-banner { background: #ffffff !important;
+        border-color: #cbd5e1 !important; }
+    [data-theme="light"] .sensor-spec-strip { color: #334155 !important; }
+    [data-theme="light"] .sensor-spec-strip strong { color: #0369a1 !important; }
+    .who-standards-table th { font-size: 0.75rem; }
+    .sensor-expl-icon svg { width: 22px; height: 22px; }
+    @media (max-width: 640px) {
+        .who-table-card { overflow-x: auto; }
+        .who-standards-table { min-width: 560px; }
+    }
+
+    .q-metric-card .q-metric-label { display:block; font-size:0.75rem; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:var(--text-secondary,#94a3b8); margin-bottom:6px; }
+    [data-theme="light"] .q-metric-card .q-metric-label { color:#475569 !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="quality-page">
+    <!-- Unified Portal Banner & Pill Navigation (Matching Ref Image 1-4) -->
+    {% include 'components/portal_nav.html' %}
+
+    <!-- Top Water Quality Header -->
+    <section class="quality-head-banner">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+            <div>
+                <span class="quality-page-tag">Water Quality</span>
+                <h2 class="quality-title">Water quality — last known check</h2>
+                <p class="quality-desc">Score and readings first, sensor detail below. Badges judge against AquaFlow's safety envelope; the table compares with WHO guidelines.</p>
+            </div>
+            <!-- Stale/live state is shown once, by the shared portal pill
+                 (#portalDataModeBadge in components/portal_nav.html, painted
+                 by base.html). The per-page duplicate badge that repeated
+                 the same "Stale Data — last reading … ago" text here was
+                 removed 2026-12-11; quality.js guards on the badge elements
+                 existing, so it simply skips painting it now. -->
+        </div>
+    </section>
+
+    <!-- Water Quality Score Circular Gauge & Live Sensor Readouts -->
+    <div class="quality-hub-grid">
+        <!-- WQI Circular Gauge -->
+        <section class="wqi-gauge-card" aria-label="Water Quality Index Gauge">
+            <h3 style="font-size: 0.80rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-secondary, #94a3b8); margin: 0 0 14px 0;">Water Quality Score</h3>
+            <div class="wqi-circle-wrap">
+                <svg class="wqi-circle-svg" viewBox="0 0 180 180" role="img" aria-label="Water quality score gauge">
+                    <circle class="wqi-bg-ring" cx="90" cy="90" r="75"></circle>
+                    <circle class="wqi-fill-ring" id="wqiGaugeCircle" cx="90" cy="90" r="75"></circle>
+                </svg>
+                <div class="wqi-text-content">
+                    <strong id="wqiScoreNumber">—</strong>
+                    <span id="wqiClassification">Loading…</span>
+                </div>
+            </div>
+            <p style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0;">One score from the last known TDS, turbidity and temperature, against WHO-based bands.</p>
+        </section>
+
+        <!-- Live Quality Readout Cards -->
+        <div class="quality-readouts-grid">
+            <article class="q-metric-card">
+                <span class="q-metric-label">Dissolved Solids (TDS)</span>
+                <strong><span id="qTdsValue">—</span> <em>ppm</em></strong>
+                <div class="q-metric-footer">
+                    <span style="color: var(--text-secondary, #94a3b8);">TDS Sensor</span>
+                    <span class="badge-potable" id="qTdsBadge">—</span>
+                </div>
+            </article>
+
+            <article class="q-metric-card">
+                <span class="q-metric-label">Water Cloudiness</span>
+                <strong><span id="qTurbValue">—</span> <em>NTU</em></strong>
+                <div class="q-metric-footer">
+                    <span style="color: var(--text-secondary, #94a3b8);">Clarity Sensor</span>
+                    <span class="badge-clear" id="qTurbBadge">—</span>
+                </div>
+            </article>
+
+            <article class="q-metric-card">
+                <span class="q-metric-label">Water Temperature</span>
+                <strong><span id="qTempValue">—</span> <em>°C</em></strong>
+                <div class="q-metric-footer">
+                    <span style="color: var(--text-secondary, #94a3b8);">Temp Sensor</span>
+                    <span class="badge-digital" id="qTempBadge">—</span>
+                </div>
+            </article>
+            <!-- The 4th card ("Smart Health Check" / "Offline") was removed:
+                 it contradicted the live WQI gauge above it (55 FAIR from the
+                 same values). Anomaly state lives on the Predictions page. -->
+        </div>
+    </div>
+
+    <!-- 3 Hardware Sensors Scientific Explanation Cards -->
+    <section class="sensor-expl-grid" aria-label="How each sensor works">
+        <h3 class="portal-section-title" style="grid-column:1/-1;margin:0;font-size:1rem;">How each sensor works</h3>
+        <!-- Sensor 1: Analog TDS -->
+        <article class="sensor-expl-card">
+            <div class="sensor-expl-head">
+                <span class="sensor-expl-icon" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></span>
+                <div>
+                    <strong>TDS Sensor (dissolved solids)</strong>
+                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.74rem;">Measures dissolved minerals in water</small>
+                </div>
+            </div>
+            <p>Conductivity of dissolved minerals (calcium, magnesium, chloride), converted to ppm in ESP32 firmware with temperature compensation.</p>
+            <div class="sensor-spec-strip">
+                <span>Range: 0–5,000 ppm</span>
+                <strong>WHO Limit: &lt; 500 ppm</strong>
+            </div>
+        </article>
+
+        <!-- Sensor 2: Optical Turbidity -->
+        <article class="sensor-expl-card">
+            <div class="sensor-expl-head">
+                <span class="sensor-expl-icon" style="background: rgba(34, 211, 238, 0.15); color: #22d3ee;" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0"></path><path d="M2 17c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0"></path></svg></span>
+                <div>
+                    <strong>Cloudiness Sensor</strong>
+                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.74rem;">Shines light through water to check clarity</small>
+                </div>
+            </div>
+            <p>Infrared light through the sample detects suspended particles; clearer water transmits more (~4.2V), calibrated to NTU.</p>
+            <div class="sensor-spec-strip">
+                <span>Calibrated range: 0–100 NTU</span>
+                <strong>WHO Limit: &lt; 5.0 NTU (Desirable &lt; 1.0)</strong>
+            </div>
+        </article>
+
+        <!-- Sensor 3: DS18B20 Temperature -->
+        <article class="sensor-expl-card">
+            <div class="sensor-expl-head">
+                <span class="sensor-expl-icon" style="background: rgba(248, 113, 113, 0.15); color: #f87171;" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path></svg></span>
+                <div>
+                    <strong>Temperature Sensor</strong>
+                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.74rem;">Digital sensor</small>
+                </div>
+            </div>
+            <p>Submersible digital thermometer (±0.5°C, 1-Wire). Corrects the TDS temperature coefficient (2% per °C) and flags thermal stagnation.</p>
+            <div class="sensor-spec-strip">
+                <span>Range: −55 °C to +125 °C</span>
+                <strong>Cutoff: &gt; 45.0°C</strong>
+            </div>
+        </article>
+    </section>
+
+    <!-- WHO Reference Standards Comparison Table -->
+    <section class="who-table-card" aria-label="WHO Potability Reference Standards">
+        <h3>Safe drinking water standards</h3>
+        <p class="portal-panel-sub" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;margin:0 0 12px;">Last known prototype state against WHO guideline values (the portal pill above shows how old the reading is).</p>
+        <table class="who-standards-table">
+            <thead>
+                <tr>
+                    <th scope="col">Parameter</th>
+                    <th scope="col">Sensor</th>
+                    <th scope="col">WHO guideline</th>
+                    <th scope="col">Unsafe range</th>
+                    <th scope="col">Last known state</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Dissolved Solids (TDS)</strong></td>
+                    <td>TDS probe (conductivity)</td>
+                    <td>&lt; 500 ppm (Excellent: &lt; 300 ppm)</td>
+                    <td>&gt; 800–1000 ppm (Saline / Contaminated)</td>
+                    <td><strong id="whoTdsState" style="color: #94a3b8;">—</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>Water Cloudiness</strong></td>
+                    <td>Optical turbidity sensor</td>
+                    <td>&lt; 5.0 NTU (Desirable &lt; 1.0 NTU)</td>
+                    <td>&gt; 5.0 NTU (Suspended Solids / Turbid)</td>
+                    <td><strong id="whoTurbState" style="color: #94a3b8;">—</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>Water Temperature</strong></td>
+                    <td>DS18B20 digital sensor</td>
+                    <td>10.0–25.0°C (Drinking Water)</td>
+                    <td>&gt; 45.0°C (Legionella &amp; Cavitation Risk)</td>
+                    <td><strong id="whoTempState" style="color: #94a3b8;">—</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>Water Level</strong></td>
+                    <td>JSN-SR04T ultrasonic sensor</td>
+                    <td>— (level is not a WHO potability parameter)</td>
+                    <td>&lt; 20% (dry-run) / &gt; 85% (overflow)</td>
+                    <td><strong id="whoLevelState" style="color: #94a3b8;">—</strong></td>
+                </tr>
+            </tbody>
+        </table>
+        <!-- Dec 3 fix 12: the WHO column is WHO's own guideline, not
+             AquaFlow's alert band. The deployed envelope is stricter in
+             places (TDS ≤ 450 ppm, turbidity < 5 NTU) — the badges above
+             judge against the envelope, this table against WHO. -->
+        <p style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 12px 0 0 0; line-height: 1.5;">Note: AquaFlow's alert envelope is stricter in places (TDS &le; 450 ppm, turbidity &lt; 5 NTU), so a badge can warn before a WHO limit is crossed.</p>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/quality.js') }}"></script>
+{% endblock %}

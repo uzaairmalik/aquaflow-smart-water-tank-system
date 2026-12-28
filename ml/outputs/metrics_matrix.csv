@@ -1,0 +1,15 @@
+Horizon,Model,RMSE,Skill vs persistence,Verdict,Source
+~9 sec,Persistence (baseline),0.337034,0.0,Baseline,rerun here
+~9 sec,Damped persistence (k=0.70),0.217396,0.583942,Live system baseline,rerun here
+~9 sec,Linear Regression,2.48372,-53.307236,Failed - regime shift,rerun here
+~9 sec,"LSTM (5 seeds, recorded)",,-277.26,Unstable - not deployed,"recorded result, not rerun here"
+30 min,Persistence,30.308481,0.0,Baseline,rerun here
+30 min,"Damped (meanrev, a=0.85)",29.065716,0.080326,Chosen on validation,rerun here
+30 min,HistGB abs + jitter0.01 (5-seed),16.19,0.715,Headline (30 min),"Recorded run, 25 Dec 2026"
+30 min,Random Forest + jitter0.05 (5-seed),18.930692,0.609874,Research result,rerun here
+30 min,DR pretrain+finetune (30-seed ensemble),13.947425,0.788232,Research only - not deployed,rerun here (synthetic pretraining)
+60 min,Persistence,36.752446,0.0,Baseline,rerun here
+60 min,"Damped (meanrev, a=0.75)",25.090923,0.53392,Chosen on validation,rerun here
+60 min,HistGB abs + jitter0.01 (5-seed),16.720185,0.793029,Research result,rerun here
+60 min,Random Forest + jitter0.05 (5-seed),15.38,0.825,Headline (60 min),"Recorded run, 25 Dec 2026"
+60 min,DR pretrain+finetune (30-seed ensemble),13.912074,0.856712,Research only - not deployed,rerun here (synthetic pretraining)

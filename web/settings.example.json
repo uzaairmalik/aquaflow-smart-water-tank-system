@@ -1,0 +1,12 @@
+{
+  "defaultTheme": "light",
+  "refreshInterval": "30000",
+  "compactCards": true,
+  "lowLevelThreshold": 20,
+  "tdsThreshold": 450,
+  "turbidityThreshold": 5,
+  "autoMode": false,
+  "anomalyLock": true,
+  "manualTimeout": 30,
+  "overflowThreshold": 85
+}

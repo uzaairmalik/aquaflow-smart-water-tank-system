@@ -1,0 +1,2197 @@
+import os
+import re
+import hmac
+import time
+import hashlib
+import json
+import math
+import pickle
+import threading
+import warnings
+import numpy as np
+from flask import Flask, request, jsonify
+from flask_cors import CORS
+from mysql.connector import pooling
+from datetime import datetime, timedelta
+import logging
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Scaler/IsolationForest were fitted with feature names; we pass numpy
+# arrays in the verified trained column order (build_anomaly_features),
+# so sklearn's per-request feature-name warning is log noise only.
+warnings.filterwarnings(
+    "ignore", message="X does not have valid feature names.*",
+    category=UserWarning)
+
+app = Flask(__name__)
+CORS(app)
+# Safe hardening (2026-12-19): cap request bodies (largest legit payload
+# is an FCM registration, well under 1 KB) and never cache API responses.
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+
+
+@app.errorhandler(404)
+def _json_404(_e):
+    return jsonify({"error": "Not found"}), 404
+
+
+@app.errorhandler(405)
+def _json_405(_e):
+    return jsonify({"error": "Method not allowed"}), 405
+
+
+@app.errorhandler(413)
+def _json_413(_e):
+    return jsonify({"error": "Request body too large"}), 413
+
+
+@app.after_request
+def _security_headers(resp):
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+# ── Alert Cooldown Configuration ──────────────────────────────
+# Tracks last notification timestamp per category to eliminate notification spam
+ALERT_COOLDOWNS = {}
+ALERT_COOLDOWN_SECONDS = 300  # 5-minute cooldown window
+
+# ── Prototype Operating Envelope (Layer 2: flexible rules, no retrain) ──
+# Characterized normal bounds for the SMALL-CAN prototype. Per IoT hardware
+# constraints: below 20% level the ultrasonic misreads and the mini-pump
+# dry-runs; demo temps can reach 45C in summer. Container changed?
+# Edit these 4 numbers here - 30 seconds, no model retraining.
+PROTOTYPE_ENVELOPE = {
+    "level_min": 20.0,   # %  - pump low-cutoff for small can
+    "level_max": 85.0,   # %
+    "temp_max": 45.0,    # C  - prototype summer bound
+    "tds_max": 450.0,    # ppm
+    "turbidity_max": 5.0 # NTU
+}
+
+def is_within_envelope(data) -> bool:
+    """True when the reading is inside the prototype's normal operating bounds."""
+    e = PROTOTYPE_ENVELOPE
+    return (e["level_min"] <= float(data["water_level"]) <= e["level_max"]
+            and float(data["temperature"]) <= e["temp_max"]
+            and float(data["tds"]) <= e["tds_max"]
+            and float(data["turbidity"]) < e["turbidity_max"])
+
+FAULT_EPISODE_ID_RANGES = [
+    (10193, 10259),
+    (10262, 10276),
+    (10298, 10298),
+    (10300, 10301),
+    (10304, 10304),
+    (10310, 10310),
+    (10317, 10317),
+    (10319, 10319),
+    (10323, 10324),
+    (10340, 10340),
+    (10350, 10350),
+    (10354, 10354),
+    (10356, 10360),
+    (10371, 10481),
+    (10484, 10485),
+    (10491, 10492),
+    (10494, 10524),
+    (10529, 10535),
+    (10537, 10537),
+    (10544, 10544),
+    (10548, 10562),
+    (10564, 10565),
+    (10579, 10596),
+    (10598, 10616),
+    (10619, 10619),
+    (10623, 10623),
+    (10625, 10625),
+    (10629, 10629),
+    (10633, 10635),
+    (10649, 10649),
+    (10653, 10657),
+    (10662, 10662),
+    (10664, 10664),
+    (10666, 10668),
+    (10670, 10672),
+    (10677, 10677),
+    (10764, 10774),
+    (10913, 10922),
+    (11016, 11025),
+]
+
+FAULT_DATES = {"2026-10-07", "2026-10-08"}
+
+
+def _in_fault_ranges(reading_id):
+    return any(a <= reading_id <= b for a, b in FAULT_EPISODE_ID_RANGES)
+
+
+def _fault_rule_match(row):
+    ts = str(row.get("timestamp", ""))[:10]
+    return (
+        ts in FAULT_DATES
+        and float(row.get("water_level", 0)) == 0
+        and (float(row.get("tds", 0)) == 0 or float(row.get("turbidity", 0)) == 0)
+    )
+
+
+def _clean_reference_match(row):
+    ts = str(row.get("timestamp", ""))[:10]
+    return (
+        ts not in FAULT_DATES
+        and 20 <= float(row.get("water_level", 0)) <= 85
+        and 0 < float(row.get("tds", 0)) <= 450
+        and 0 < float(row.get("turbidity", 0)) < 5
+        and 0 <= float(row.get("temperature", 0)) <= 45
+    )
+
+
+def weak_label_for(row):
+    """Return (weak_label, fault_rule_match) without touching the DB."""
+    if _in_fault_ranges(int(row.get("id", 0))):
+        return "fault_labeled", _fault_rule_match(row)
+    if _clean_reference_match(row):
+        return "clean_reference", False
+    return "unlabeled", _fault_rule_match(row)
+
+_ALERT_LOCK = threading.Lock()
+
+
+def is_alert_allowed(category: str) -> bool:
+    """Return True if cooldown has elapsed for the given alert category, then updates timestamp."""
+    with _ALERT_LOCK:
+        now = time.time()
+        last_sent = ALERT_COOLDOWNS.get(category, 0)
+        if now - last_sent >= ALERT_COOLDOWN_SECONDS:
+            ALERT_COOLDOWNS[category] = now
+            return True
+        return False
+
+
+from concurrent.futures import ThreadPoolExecutor
+_fcm_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fcm")
+_FB_INIT_LOCK = threading.Lock()
+
+def _send_fcm_async(*args, **kwargs):
+    """Fire-and-forget FCM via a single bounded worker: slow push never blocks
+    ingest, and threads can't starve the DB pool."""
+    _fcm_pool.submit(send_fcm_notification, *args, **kwargs)
+
+
+def _server_error(e, context="request"):
+    """Log the real error, return a generic message (never leak internals)."""
+    logger.error(f"{context} failed: {e}", exc_info=True)
+    return jsonify({"error": "Internal server error"}), 500
+
+
+def _get_int_param(name, default, minimum=1, maximum=5000):
+    """Parse an integer query param defensively: None on garbage, clamped otherwise."""
+    try:
+        v = int(request.args.get(name, default))
+    except (TypeError, ValueError):
+        return None
+    return min(max(v, minimum), maximum)
+
+
+def _json_object_body():
+    """Parsed JSON body if it is an object, else None. A missing body
+    also returns None; callers that accept an empty body treat None as
+    {} only when the raw body was absent/empty — use _body_is_bad()."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else None
+
+
+def _body_is_non_object():
+    """True when a JSON body was sent but is not an object (list/str/
+    number/bool): those must 400, never crash a handler into a 500."""
+    data = request.get_json(silent=True)
+    return data is not None and not isinstance(data, dict)
+
+
+def _parse_emergency(value):
+    """Emergency flag: only explicit truthy values count. The string
+    'false' (and '0'/'no'/'off') must NOT be truthy."""
+    if isinstance(value, bool):
+        return 1 if value else 0
+    if isinstance(value, str):
+        return 1 if value.strip().lower() in ("true", "1", "yes", "on") else 0
+    if isinstance(value, int):
+        return 1 if value == 1 else 0
+    return 0
+
+
+def _ack_mismatch(row):
+    """True when an acked command's executed pump state differs from
+    what was commanded (ON->1, OFF->0)."""
+    if not row or row.get("status") != "acked":
+        return False
+    executed = row.get("executed_pump_status")
+    if executed is None:
+        return False
+    expected = 1 if str(row.get("command", "")).upper() == "ON" else 0
+    try:
+        return int(executed) != expected
+    except (TypeError, ValueError):
+        return False
+
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+DEVICE_API_KEY = os.environ.get("DEVICE_API_KEY")
+
+def verify_device_access(req):
+    """
+    Validate device or caller authorization key.
+    Callers must provide either X-Device-Key or X-API-Key header or
+    device_key in query/body.
+    FAIL-CLOSED (2026-10-27, audit A-07): if DEVICE_API_KEY is not set,
+    access is DENIED. Uzair confirmed on 2026-10-27 that the key is set
+    on Render and that ESP32 firmware and the Flutter app send it.
+    If ingest/FCM registration breaks, check those three places first
+    and roll back this commit before leaving ingest broken.
+    """
+    if not DEVICE_API_KEY:
+        return False
+    key = req.headers.get("X-Device-Key") or req.headers.get("X-API-Key")
+    if not key and req.is_json:
+        body = req.get_json(silent=True)
+        if isinstance(body, dict):
+            key = body.get("device_key")
+    # NOTE: query-param keys intentionally NOT accepted — they leak into
+    # server access logs, proxies, and ESP32 debug output.
+    if not isinstance(key, str) or not key:
+        return False
+    return hmac.compare_digest(key, DEVICE_API_KEY)
+
+
+# ── Per-Device Ingest Rate Limit ─────────────────────────────────────
+# The ESP32 posts one reading every 9 s. A faulty or rogue device that
+# posts in a tight loop could flood MySQL with writes, so each caller
+# gets at most 1 ingest per second. In-memory is fine: Render runs a
+# single gunicorn gthread worker, so one process owns all ingest calls.
+# Entries older than 60 s are pruned on every check, so the dict cannot
+# grow unboundedly. The raw device key is never stored — only a short
+# hash of it, so the secret does not sit in the limiter state.
+INGEST_MIN_INTERVAL_SECONDS = 1.0
+INGEST_RATE_LIMIT_WINDOW_SECONDS = 60.0
+_ingest_last_seen = {}
+_ingest_last_seen_lock = threading.Lock()
+
+
+def _ingest_caller_id(req, payload=None):
+    """Identify the ingest caller: device-key header first, then the
+    payload device_id, then the client IP as a last resort."""
+    key = req.headers.get("X-Device-Key") or req.headers.get("X-API-Key")
+    if key:
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+        return "key:" + digest
+    if payload and isinstance(payload, dict):
+        device_id = payload.get("device_id")
+        if device_id:
+            return "device:" + str(device_id)
+    return "ip:" + (req.remote_addr or "unknown")
+
+
+def ingest_rate_limited(caller_id, now=None):
+    """True when this caller posted too recently (< 1 s ago). The
+    last-seen timestamp is updated only for allowed calls, so a blocked
+    caller is not penalised beyond the 1 s floor."""
+    now = time.time() if now is None else now
+    with _ingest_last_seen_lock:
+        cutoff = now - INGEST_RATE_LIMIT_WINDOW_SECONDS
+        for k in [k for k, t in _ingest_last_seen.items() if t < cutoff]:
+            del _ingest_last_seen[k]
+        last = _ingest_last_seen.get(caller_id)
+        if last is not None and now - last < INGEST_MIN_INTERVAL_SECONDS:
+            return True
+        _ingest_last_seen[caller_id] = now
+        return False
+
+
+def safe_close(cur=None, conn=None):
+    """Safely close MySQL cursor/connection without crashing Flask responses."""
+    if cur:
+        try:
+            cur.close()
+        except Exception:
+            pass
+
+    if conn:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+# ── FCM Notification Sender ───────────────────────────────────
+def send_fcm_notification(title, body, notification_type="general", extra_data=None):
+    """
+    Sends a push notification to all registered FCM tokens.
+
+    The Flutter app uses the data["type"] value to decide which tab to open.
+    Supported useful types from the mobile app include:
+      - quality_warning
+      - quality_critical
+      - pump_auto_on
+      - pump_on
+      - level_critical
+      - level_empty_2h
+      - tank_full
+    """
+    conn = None
+    cur = None
+
+    try:
+        import firebase_admin
+        from firebase_admin import credentials, messaging
+
+        with _FB_INIT_LOCK:
+            if not firebase_admin._apps:
+                raw_json_env = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON")
+                if raw_json_env:
+                    try:
+                        cred_dict = json.loads(raw_json_env)
+                        cred = credentials.Certificate(cred_dict)
+                        firebase_admin.initialize_app(cred)
+                    except Exception as fb_err:
+                        logger.warning(f"Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON: {fb_err}")
+                        return
+                else:
+                    service_account_path = os.environ.get(
+                        "FIREBASE_SERVICE_ACCOUNT",
+                        "aquaflow-7c0c9-firebase-adminsdk-fbsvc-1e2941526f.json"
+                    )
+                    if os.path.exists(service_account_path):
+                        cred = credentials.Certificate(service_account_path)
+                        firebase_admin.initialize_app(cred)
+                    else:
+                        logger.warning(f"Firebase credentials not found at {service_account_path}. FCM push disabled.")
+                        return
+
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+        cur.execute("""
+            SELECT token
+            FROM fcm_tokens
+            WHERE token IS NOT NULL
+              AND token <> ''
+        """)
+        rows = cur.fetchall()
+
+        if not rows:
+            logger.info("No FCM tokens found")
+            return {"success": False, "sent": 0, "message": "No FCM tokens found"}
+
+        data_payload = {
+            "type": str(notification_type),
+            "title": str(title),
+            "body": str(body),
+        }
+        if extra_data:
+            data_payload.update({k: str(v) for k, v in extra_data.items()})
+
+        sent_count = 0
+        failed_count = 0
+
+        for row in rows:
+            token = row.get("token")
+            if not token:
+                continue
+
+            message = messaging.Message(
+                notification=messaging.Notification(
+                    title=str(title),
+                    body=str(body)
+                ),
+                data=data_payload,
+                token=token
+            )
+
+            try:
+                messaging.send(message)
+                sent_count += 1
+            except Exception as e:
+                failed_count += 1
+                error_text = str(e)
+                logger.warning(f"Failed to send FCM: {error_text}")
+
+                # Remove invalid/expired tokens so future sends do not keep failing.
+                if (
+                    "not a valid FCM registration token" in error_text
+                    or "Registration token is not a valid FCM registration token" in error_text
+                    or "Requested entity was not found" in error_text
+                    or "UNREGISTERED" in error_text
+                ):
+                    cleanup_conn = None
+                    cleanup_cur = None
+                    try:
+                        cleanup_conn = get_db()
+                        cleanup_cur = cleanup_conn.cursor()
+                        cleanup_cur.execute(
+                            "DELETE FROM fcm_tokens WHERE token = %s",
+                            (token,)
+                        )
+                        cleanup_conn.commit()
+                        logger.info("Removed invalid FCM token from database")
+                    except Exception as cleanup_error:
+                        logger.warning(f"Failed to remove invalid FCM token: {cleanup_error}")
+                    finally:
+                        safe_close(cleanup_cur, cleanup_conn)
+
+        logger.info(f"FCM sent: {sent_count}, failed: {failed_count}")
+        return {"success": True, "sent": sent_count, "failed": failed_count}
+
+    except Exception as e:
+        logger.error(f"FCM notification error: {e}")
+        return {"success": False, "sent": 0, "error": str(e)}
+
+    finally:
+        safe_close(cur, conn)
+
+# ── Root ─────────────────────────────────────────────────────
+@app.route("/")
+def home():
+    return jsonify({
+        "message": "AquaFlow Backend API is running",
+        "health_check": "/api/health",
+        "dashboard": "/api/dashboard"
+    })
+
+
+# ── Model Loading ─────────────────────────────────────────────
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODELS_DIR = os.path.join(BASE_DIR, "models")
+
+def load_models():
+    try:
+        # Suppress sklearn version mismatch warnings (models trained on 1.6.1)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+
+            with open(os.path.join(MODELS_DIR, "lr_model_hw.pkl"), "rb") as f:
+                lr_model = pickle.load(f)
+
+            with open(os.path.join(MODELS_DIR, "iso_model_hw.pkl"), "rb") as f:
+                iso_model = pickle.load(f)
+
+            with open(os.path.join(MODELS_DIR, "scaler_hw.pkl"), "rb") as f:
+                scaler = pickle.load(f)
+
+        # Sanity-check feature counts match training configuration
+        assert getattr(lr_model,  "n_features_in_", 4) == 4, "lr_model expects 4 features"
+        assert getattr(iso_model, "n_features_in_", 5) == 5, "iso_model expects 5 features"
+        assert getattr(scaler,    "n_features_in_", 5) == 5, "scaler expects 5 features"
+
+        logger.info("✅ Models loaded successfully (lr=4 feats, iso/scaler=5 feats)")
+        return lr_model, iso_model, scaler
+
+    except Exception as e:
+        logger.error(f"❌ Model loading failed: {e}")
+        return None, None, None
+
+
+lr_model, iso_model, scaler = load_models()
+
+from lstm_predictor import LSTMPredictor
+lstm_predictor = LSTMPredictor(MODELS_DIR)
+
+
+# ── MySQL Pool ────────────────────────────────────────────────
+def env_bool(name: str, default: bool = False) -> bool:
+    return os.environ.get(name, str(default)).strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+
+
+DB_CONFIG = {
+    "host": os.environ.get("DB_HOST", "localhost"),
+    "port": int(os.environ.get("DB_PORT", 3306)),
+    "user": os.environ.get("DB_USER", "root"),
+    "password": os.environ.get("DB_PASSWORD", ""),
+    "database": os.environ.get("DB_NAME", "aquaflow"),
+    "connection_timeout": int(os.environ.get("DB_CONNECTION_TIMEOUT", 30)),
+    "autocommit": True,
+    "use_pure": True,
+}
+
+if env_bool("DB_SSL_DISABLED", False):
+    DB_CONFIG["ssl_disabled"] = True
+elif os.environ.get("DB_SSL_CA"):
+    DB_CONFIG["ssl_ca"] = os.environ["DB_SSL_CA"]
+else:
+    DB_CONFIG["ssl_disabled"] = False
+
+
+DB_POOL_SIZE = int(os.environ.get("DB_POOL_SIZE", 5))
+connection_pool = None
+
+
+def create_connection_pool():
+    global connection_pool
+    try:
+        connection_pool = pooling.MySQLConnectionPool(
+            pool_name="aquaflow_pool",
+            pool_size=DB_POOL_SIZE,
+            pool_reset_session=True,
+            **DB_CONFIG
+        )
+        logger.info("✅ MySQL pool created")
+    except Exception as e:
+        connection_pool = None
+        logger.error(f"❌ MySQL pool failed: {e}")
+
+    return connection_pool
+
+
+create_connection_pool()
+
+
+def get_db():
+    global connection_pool
+
+    if connection_pool is None:
+        create_connection_pool()
+
+    if connection_pool is None:
+        raise RuntimeError("Database connection pool not available")
+
+    try:
+        conn = connection_pool.get_connection()
+        if not conn.is_connected():
+            conn.reconnect(attempts=2, delay=1)
+        return conn
+
+    except Exception as e:
+        logger.warning(f"MySQL connection failed, rebuilding pool: {e}")
+        create_connection_pool()
+        if connection_pool is None:
+            raise RuntimeError("Database connection pool not available")
+        try:
+            conn = connection_pool.get_connection()
+        except Exception as e2:
+            raise RuntimeError(f"Database reconnect failed after pool rebuild: {e2}")
+        if not conn.is_connected():
+            conn.reconnect(attempts=2, delay=1)
+
+        return conn
+
+
+def check_db_connection():
+    conn = None
+    cur = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        cur.fetchone()
+        return True
+    except Exception as e:
+        logger.warning(f"DB health check failed: {e}")
+        return False
+    finally:
+        safe_close(cur, conn)
+
+
+def ensure_index(cur, table_name, index_name, columns):
+    cur.execute("""
+        SELECT COUNT(1)
+        FROM information_schema.statistics
+        WHERE table_schema = DATABASE()
+          AND table_name = %s
+          AND index_name = %s
+    """, (table_name, index_name))
+
+    exists = cur.fetchone()[0] > 0
+
+    if not exists:
+        cur.execute(f"CREATE INDEX {index_name} ON {table_name} ({columns})")
+
+
+def ensure_column(cur, table_name, column_name, definition):
+    cur.execute("""
+        SELECT COUNT(1)
+        FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = %s
+          AND column_name = %s
+    """, (table_name, column_name))
+
+    exists = cur.fetchone()[0] > 0
+
+    if not exists:
+        cur.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}")
+
+
+def drop_column_if_exists(cur, table_name, column_name):
+    cur.execute("""
+        SELECT COUNT(1)
+        FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = %s
+          AND column_name = %s
+    """, (table_name, column_name))
+
+    exists = cur.fetchone()[0] > 0
+
+    if exists:
+        cur.execute(f"ALTER TABLE {table_name} DROP COLUMN {column_name}")
+        logger.info(f"Dropped legacy column {column_name} from {table_name}")
+
+
+# ── DB Init ───────────────────────────────────────────────────
+def init_db():
+    conn = None
+    cur = None
+
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS sensor_readings (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                water_level FLOAT,
+                tds FLOAT,
+                turbidity FLOAT,
+                temperature FLOAT,
+                pump_status TINYINT(1),
+                anomaly_flag TINYINT(1),
+                anomaly_score FLOAT DEFAULT 0,
+                predicted_level FLOAT
+            )
+        """)
+
+        drop_column_if_exists(cur, "sensor_readings", "flow_rate")
+        ensure_column(cur, "sensor_readings", "temperature", "FLOAT NULL")
+        ensure_column(cur, "sensor_readings", "predicted_level", "FLOAT NULL")
+        ensure_column(cur, "sensor_readings", "anomaly_flag", "TINYINT(1) DEFAULT 0")
+        ensure_column(cur, "sensor_readings", "anomaly_score", "FLOAT DEFAULT 0")
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS alerts (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                alert_type VARCHAR(50),
+                message TEXT,
+                reading_id INT,
+                is_read BOOLEAN DEFAULT FALSE,
+                FOREIGN KEY (reading_id) REFERENCES sensor_readings(id)
+                    ON DELETE SET NULL
+            )
+        """)
+
+        # Issue 2 (17 Nov 2026, OPTIONAL backend half): durable store for
+        # dismissed synthetic alerts. The web app regenerates synthetics
+        # from the last reading, so only a server-owned record makes a
+        # dismissal survive restarts, other workers AND other browsers.
+        # Key format (shared with AquaFlowWeb app.py): rule + PKT reading
+        # time, e.g. "tds-high@2026-10-08T12:50:46". A new reading gets a
+        # new key, so it still alerts. No FK: synthetics have no DB row.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS dismissed_synthetic_alerts (
+                dismissal_key VARCHAR(64) PRIMARY KEY,
+                dismissed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS pump_commands (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                command VARCHAR(10) NOT NULL,
+                source VARCHAR(50),
+                emergency TINYINT(1) DEFAULT 0,
+                status VARCHAR(20) DEFAULT 'accepted',
+                response_time_ms INT,
+                acked_at DATETIME NULL,
+                executed_pump_status TINYINT(1) NULL
+            )
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS fcm_tokens (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                token VARCHAR(255) NOT NULL UNIQUE,
+                device_id VARCHAR(100),
+                platform VARCHAR(30),
+                last_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        ensure_index(cur, "sensor_readings", "idx_sensor_timestamp", "timestamp")
+        ensure_index(cur, "sensor_readings", "idx_sensor_anomaly", "anomaly_flag")
+        ensure_index(cur, "alerts", "idx_alert_timestamp", "timestamp")
+        ensure_column(cur, "pump_commands", "acked_at", "DATETIME NULL")
+        ensure_column(cur, "pump_commands", "executed_pump_status", "TINYINT(1) NULL")
+        ensure_index(cur, "pump_commands", "idx_command_timestamp", "timestamp")
+
+        conn.commit()
+        logger.info("✅ DB tables ready")
+
+    except Exception as e:
+        logger.error(f"❌ DB init failed: {e}")
+
+    finally:
+        safe_close(cur, conn)
+
+
+def _ensure_alert_columns():
+    """Add is_read to pre-existing alerts tables (safe migration)."""
+    conn = None
+    cur = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SHOW COLUMNS FROM alerts LIKE 'is_read'")
+        if not cur.fetchone():
+            cur.execute("ALTER TABLE alerts ADD COLUMN is_read BOOLEAN DEFAULT FALSE")
+            conn.commit()
+            logger.info("Migrated alerts table: added is_read column")
+    except Exception as e:
+        logger.warning(f"Alert column migration skipped: {e}")
+    finally:
+        safe_close(cur, conn)
+
+
+with app.app_context():
+    init_db()
+    _ensure_alert_columns()
+
+
+# ── Feature Builders ──────────────────────────────────────────
+#
+# Verified against pkl metadata (sklearn feature_names_in_ + n_features_in_):
+#
+#   lr_model_hw.pkl  → LinearRegression, 4 features, NO scaler applied
+#                       column order: level_pct | tds_raw | pump | temperature_c
+#
+#   scaler_hw.pkl    → StandardScaler,  5 features
+#   iso_model_hw.pkl → IsolationForest, 5 features (scaler must be applied first)
+#                       column order: level_pct | tds_raw | turbidity_v | temperature_c | pump
+#
+# Field mapping (ESP32 → internal dict → model column):
+#   level_pct     ← water_level   (0–100 %)
+#   tds_raw       ← tds           (raw ADC / ppm)
+#   turbidity_v   ← turbidity     (NTU)
+#   temperature_c ← temperature   (°C)
+#   pump          ← pump_status   (0 or 1)
+
+def build_anomaly_features(row):
+    """
+    Build the 5-feature vector for scaler → IsolationForest.
+
+    Trained column order (scaler.feature_names_in_):
+        [level_pct, tds_raw, turbidity_v, temperature_c, pump]
+
+    The result must be passed through scaler.transform() before iso_model.predict().
+    """
+    feat = np.array([[
+        float(row.get("water_level", 0)),   # col 0: level_pct
+        float(row.get("tds", 0)),            # col 1: tds_raw
+        float(row.get("turbidity", 0)),      # col 2: turbidity_v
+        float(row.get("temperature", 0)),    # col 3: temperature_c
+        float(row.get("pump_status", 0)),    # col 4: pump
+    ]])
+    assert feat.shape == (1, 5), f"build_anomaly_features: expected (1,5) got {feat.shape}"
+    return feat
+
+
+def build_lr_features(row):
+    """
+    Build the 4-feature vector for LinearRegression (no scaler needed).
+
+    Trained column order (lr_model.feature_names_in_):
+        [level_pct, tds_raw, pump, temperature_c]
+
+    Note: pump (col 2) comes BEFORE temperature_c (col 3).
+    """
+    feat = np.array([[
+        float(row.get("water_level", 0)),   # col 0: level_pct
+        float(row.get("tds", 0)),            # col 1: tds_raw
+        float(row.get("pump_status", 0)),    # col 2: pump
+        float(row.get("temperature", 0)),    # col 3: temperature_c
+    ]])
+    assert feat.shape == (1, 4), f"build_lr_features: expected (1,4) got {feat.shape}"
+    return feat
+
+
+# ── ESP32 Conversion ──────────────────────────────────────────
+def validate_esp32_payload(payload):
+    if not isinstance(payload, dict):
+        return None, "JSON body must be an object"
+
+    # Booleans are not numbers here: float(True)==1.0 would silently
+    # turn a malformed payload into a plausible reading.
+    numeric_fields = (
+        payload.get("level_pct", payload.get("water_level", 0)),
+        payload.get("tds_raw", payload.get("tds", 0)),
+        payload.get("turbidity_v", payload.get("turbidity", 0)),
+        payload.get("temp_c", payload.get("temperature_c", payload.get("temperature", 0))),
+    )
+    if any(isinstance(v, bool) for v in numeric_fields):
+        return None, "Sensor fields must be numeric, not boolean"
+    pump_raw = payload.get("pump", payload.get("pump_status", 0))
+    if type(pump_raw) is not int or pump_raw not in (0, 1):
+        return None, "pump must be exactly 0 or 1"
+
+    try:
+        cleaned = {
+            "device_id": str(payload.get("device_id", "esp32_01")),
+            "level_pct": float(numeric_fields[0]),
+            "tds_raw": float(numeric_fields[1]),
+            "turbidity_v": float(numeric_fields[2]),
+            "temp_c": float(numeric_fields[3]),
+            "pump": pump_raw,
+        }
+
+    except (TypeError, ValueError):
+        return None, "Sensor fields must be numeric"
+
+    for _k in ("level_pct", "tds_raw", "turbidity_v", "temp_c"):
+        if not math.isfinite(cleaned[_k]):
+            return None, f"{_k} must be a finite number"
+
+    if not 0 <= cleaned["level_pct"] <= 100:
+        return None, "level_pct must be between 0 and 100"
+
+    if not 0 <= cleaned["tds_raw"] <= 2000:
+        return None, "tds_raw must be between 0 and 2000"
+
+    if not -20 <= cleaned["temp_c"] <= 80:
+        return None, "temp_c must be between -20 and 80"
+
+    if not 0 <= cleaned["turbidity_v"] <= 20:
+        return None, "turbidity_v must be between 0 and 20"
+
+    if cleaned["pump"] not in (0, 1):
+        return None, "pump must be 0 or 1"
+
+    return cleaned, None
+
+
+def convert_esp32(payload):
+    return {
+        "water_level": float(payload.get("level_pct", 0)),
+        "tds": float(payload.get("tds_raw", 0)),
+        "turbidity": max(0, float(payload.get("turbidity_v", 0))),
+        "temperature": float(payload.get("temp_c", 0)),
+        "pump_status": int(payload.get("pump", 0)),
+    }
+
+
+# ── Routes ────────────────────────────────────────────────────
+@app.route("/api/health", methods=["GET"])
+@app.route("/health", methods=["GET"])
+def health():
+    db_ok = check_db_connection()
+    models_ok = (lstm_predictor.is_loaded or lr_model is not None) and iso_model is not None and scaler is not None
+
+    return jsonify({
+        "status": "ok" if db_ok else "degraded",
+        "db_connected": db_ok,
+        "models_loaded": models_ok,
+        "lstm_loaded": lstm_predictor.is_loaded,
+        "lstm_metrics": lstm_predictor.metrics if lstm_predictor.is_loaded else None,
+        # A-01 (2026-10-27): the served lstm_metrics are a LEGACY
+        # training-file score (Sep 28-30, 9,594-row export). They are
+        # NOT a current multi-seed evaluation and must not be quoted
+        # as the deployed model's current claim without this label.
+        "lstm_metrics_provenance": "Legacy Sep 28-30 training-file score (9,594-row export); unverified as a current claim. See audit A-01.",
+        "flow_rate_removed": True,
+        "temperature_enabled": True,
+        "timestamp": datetime.utcnow().isoformat()
+        # NOTE: always 200 — this is a liveness probe. DB outages report as
+        # "degraded" in the body; a 503 here would make Render restart a healthy
+        # process during a brief Aiven blip (restart cascade).
+    }), 200
+
+
+@app.route("/api/ingest", methods=["POST"])
+@app.route("/api/sensor-data", methods=["POST"])
+def ingest():
+    conn = None
+    cur = None
+
+    try:
+        if not verify_device_access(request):
+            return jsonify({"error": "Unauthorized: Invalid or missing X-Device-Key / X-API-Key"}), 401
+
+        raw = request.get_json(silent=True)
+        if raw is None:
+            return jsonify({"error": "No JSON body"}), 400
+
+        # Per-device rate limit (1 req/s): a faulty/rogue device posting
+        # in a tight loop must not flood MySQL. 429 + Retry-After: 1.
+        if ingest_rate_limited(_ingest_caller_id(request, raw)):
+            resp = jsonify({"error": "Too many requests: slow down"})
+            resp.headers["Retry-After"] = "1"
+            return resp, 429
+
+        raw, validation_error = validate_esp32_payload(raw)
+        if validation_error:
+            return jsonify({"error": validation_error}), 400
+
+        data = convert_esp32(raw)
+
+        # Layer 2 (rules): the envelope owns the deployed flag. Inside the
+        # prototype's characterized bounds -> guaranteed normal (0), so 20%
+        # level / 45C can never raise a false red alert. Outside -> anomaly (1).
+        envelope_ok = is_within_envelope(data)
+        anomaly_flag = 0 if envelope_ok else 1
+
+        # Layer 3 (ML): Isolation Forest still scores every reading; its raw
+        # score is stored in anomaly_score for analysis and viva demo
+        # ("model raw output vs deployed decision"). Deliberately NOT commented
+        # out - it remains a live ML component of the pipeline.
+        anomaly_score = 0.0
+        predicted_level = data["water_level"]
+
+        conn = get_db()
+        cur = conn.cursor()
+
+        if iso_model and scaler:
+            features_iso = build_anomaly_features(data)
+            scaled_iso = scaler.transform(features_iso)
+            if hasattr(iso_model, "decision_function"):
+                anomaly_score = float(iso_model.decision_function(scaled_iso)[0])
+
+        if lstm_predictor.is_loaded:
+            # Prediction must never sink the reading: on any ML failure we
+            # store the current level and keep the data flowing.
+            try:
+                predicted_level = round(lstm_predictor.predict_next(data, cur=cur), 2)
+            except Exception as e:
+                logger.warning(f"LSTM prediction failed, using current level: {e}")
+                predicted_level = data["water_level"]
+        elif lr_model:
+            try:
+                features_lr = build_lr_features(data)
+                predicted_level = float(lr_model.predict(features_lr)[0])
+            except Exception as e:
+                logger.warning(f"LR prediction failed, using current level: {e}")
+                predicted_level = data["water_level"]
+
+        predicted_level = max(0.0, min(100.0, float(predicted_level)))
+
+        cur.execute("""
+            INSERT INTO sensor_readings
+                (water_level, tds, turbidity, temperature, pump_status,
+                 anomaly_flag, anomaly_score, predicted_level)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """, (
+            data["water_level"],
+            data["tds"],
+            data["turbidity"],
+            data["temperature"],
+            data["pump_status"],
+            anomaly_flag,
+            anomaly_score,
+            predicted_level
+        ))
+
+        reading_id = cur.lastrowid
+
+        current_tds = float(data.get("tds", 0))
+        current_level = float(data.get("water_level", 0))
+        current_turbidity = float(data.get("turbidity", 0))
+
+        if anomaly_flag and is_alert_allowed("ANOMALY"):
+            alert_message = (
+                f"Anomaly detected — level {current_level:.1f}%, "
+                f"temp {data['temperature']:.1f}°C"
+            )
+
+            cur.execute("""
+                INSERT INTO alerts (alert_type, message, reading_id)
+                VALUES (%s, %s, %s)
+            """, ("ANOMALY", alert_message, reading_id))
+
+            _send_fcm_async(
+                title="🚨 AquaFlow Alert",
+                body=alert_message,
+                notification_type="level_critical",
+                extra_data={
+                    "reading_id": reading_id,
+                    "alert_type": "ANOMALY",
+                    "water_level": round(current_level, 2),
+                    "temperature": round(data["temperature"], 2)
+                }
+            )
+
+        # Alert thresholds derive from PROTOTYPE_ENVELOPE (single source of truth):
+        # an alert fires exactly when the reading leaves the normal envelope,
+        # so "anomaly" and "*_alert" can never contradict each other.
+        if current_tds > PROTOTYPE_ENVELOPE["tds_max"] and is_alert_allowed("TDS_HIGH"):
+            alert_message = f"High TDS detected — {current_tds:.1f} ppm"
+
+            cur.execute("""
+                INSERT INTO alerts (alert_type, message, reading_id)
+                VALUES (%s, %s, %s)
+            """, ("TDS_HIGH", alert_message, reading_id))
+
+            _send_fcm_async(
+                title="🚨 Contaminated Water Alert",
+                body=alert_message,
+                notification_type="quality_critical",
+                extra_data={
+                    "reading_id": reading_id,
+                    "alert_type": "TDS_HIGH",
+                    "tds": round(current_tds, 2)
+                }
+            )
+
+        if current_turbidity >= PROTOTYPE_ENVELOPE["turbidity_max"] and is_alert_allowed("TURBIDITY_HIGH"):
+            alert_message = f"High turbidity detected — {current_turbidity:.2f} NTU"
+
+            cur.execute("""
+                INSERT INTO alerts (alert_type, message, reading_id)
+                VALUES (%s, %s, %s)
+            """, ("TURBIDITY_HIGH", alert_message, reading_id))
+
+            _send_fcm_async(
+                title="🚨 Water Quality Alert",
+                body=alert_message,
+                notification_type="quality_warning",
+                extra_data={
+                    "reading_id": reading_id,
+                    "alert_type": "TURBIDITY_HIGH",
+                    "turbidity": round(current_turbidity, 2)
+                }
+            )
+
+        conn.commit()
+
+        return jsonify({
+            "status": "ok",
+            "reading_id": reading_id,
+            "anomaly": bool(anomaly_flag),
+            "anomaly_score": round(anomaly_score, 4),
+            "within_envelope": bool(envelope_ok),
+            "predicted_level": round(predicted_level, 2),
+            "tds_alert": current_tds > PROTOTYPE_ENVELOPE["tds_max"],
+            "turbidity_alert": current_turbidity >= PROTOTYPE_ENVELOPE["turbidity_max"],
+            "converted_data": {
+                "water_level": round(current_level, 2),
+                "tds": round(current_tds, 2),
+                "turbidity": round(current_turbidity, 2),
+                "temperature": round(data["temperature"], 2),
+                "pump_status": data["pump_status"]
+            }
+        }), 201
+
+    except Exception as e:
+        logger.error(f"Ingest error: {e}")
+        return _server_error(e)
+
+    finally:
+        safe_close(cur, conn)
+
+@app.route("/api/readings/latest", methods=["GET"])
+def latest_reading():
+    conn = None
+    cur = None
+
+    try:
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+
+        cur.execute("""
+            SELECT id, timestamp, water_level, tds, turbidity, temperature,
+                   pump_status, anomaly_flag, anomaly_score, predicted_level
+            FROM sensor_readings
+            ORDER BY timestamp DESC, id DESC
+            LIMIT 1
+        """)
+
+        row = cur.fetchone()
+
+        if row and row.get("timestamp"):
+            row["timestamp"] = row["timestamp"].isoformat()
+        if row:
+            label, rule_match = weak_label_for(row)
+            row["weak_label"] = label
+            row["fault_rule_match"] = rule_match
+
+        return jsonify(row or {})
+
+    except Exception as e:
+        return _server_error(e)
+
+    finally:
+        safe_close(cur, conn)
+
+@app.route("/api/alerts", methods=["GET"])
+def alerts():
+    conn = None
+    cur = None
+
+    try:
+        limit = _get_int_param("limit", 20)
+        if limit is None:
+            return jsonify({"error": "limit must be an integer"}), 400
+
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+
+        cur.execute("""
+            SELECT a.*, r.water_level, r.tds, r.turbidity, r.temperature
+            FROM alerts a
+            LEFT JOIN sensor_readings r ON a.reading_id = r.id
+            ORDER BY a.timestamp DESC, a.id DESC
+            LIMIT %s
+        """, (limit,))
+
+        rows = cur.fetchall()
+
+        for row in rows:
+            if row.get("timestamp"):
+                row["timestamp"] = row["timestamp"].isoformat()
+            # NOTE: no ack_status/acked_at here — those belong to
+            # pump_commands (GET /api/commands), not alerts. The old
+            # copy-paste always reported relay_not_confirmed.
+
+        return jsonify(rows)
+
+    except Exception as e:
+        return _server_error(e)
+
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/alerts/<int:alert_id>/read", methods=["POST"])
+def mark_alert_read(alert_id):
+    """Mark a single alert as read (persistent)."""
+    if not verify_device_access(request):
+        return jsonify({"error": "Unauthorized"}), 401
+    conn = None
+    cur = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("UPDATE alerts SET is_read = TRUE WHERE id = %s", (alert_id,))
+        conn.commit()
+        return jsonify({"success": True}), 200
+    except Exception as e:
+        return _server_error(e, "mark_alert_read")
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/alerts/read-all", methods=["POST"])
+def mark_all_alerts_read():
+    """Mark every unread alert as read."""
+    if not verify_device_access(request):
+        return jsonify({"error": "Unauthorized"}), 401
+    conn = None
+    cur = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("UPDATE alerts SET is_read = TRUE WHERE is_read = FALSE")
+        updated = cur.rowcount
+        conn.commit()
+        return jsonify({"success": True, "marked": updated}), 200
+    except Exception as e:
+        return _server_error(e, "mark_all_alerts_read")
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/alerts/<int:alert_id>", methods=["DELETE"])
+def delete_alert(alert_id):
+    """Delete a single alert."""
+    if not verify_device_access(request):
+        return jsonify({"error": "Unauthorized"}), 401
+    conn = None
+    cur = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("DELETE FROM alerts WHERE id = %s", (alert_id,))
+        conn.commit()
+        return jsonify({"success": True}), 200
+    except Exception as e:
+        return _server_error(e, "delete_alert")
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/alerts/clear-read", methods=["DELETE"])
+def clear_read_alerts():
+    """Delete all read alerts (keeps unread ones)."""
+    if not verify_device_access(request):
+        return jsonify({"error": "Unauthorized"}), 401
+    conn = None
+    cur = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("DELETE FROM alerts WHERE is_read = TRUE")
+        deleted = cur.rowcount
+        conn.commit()
+        return jsonify({"success": True, "deleted": deleted}), 200
+    except Exception as e:
+        return _server_error(e, "clear_read_alerts")
+    finally:
+        safe_close(cur, conn)
+
+
+_SYNTHETIC_KEY_RE = re.compile(r"^(tds-high|temp-high)@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
+
+# Dismissals change rarely but the web proxy polls them with every alerts
+# refresh; a TiDB round-trip per poll timed out (10 s) whenever the
+# backend/DB was busy. Serve from a 60 s in-memory cache; POST below
+# updates it immediately so a fresh dismissal is never hidden by cache.
+_DISMISSALS_CACHE = {"keys": None, "stored_at": 0.0}
+_DISMISSALS_CACHE_TTL = 60
+
+
+@app.route("/api/alerts/synthetic-dismissals", methods=["GET"])
+def list_synthetic_dismissals():
+    """Dismissed synthetic-alert keys (for AquaFlowWeb to suppress on
+    regeneration). Device-key auth, same as the other alert endpoints."""
+    if not verify_device_access(request):
+        return jsonify({"error": "Unauthorized"}), 401
+    cached = _DISMISSALS_CACHE["keys"]
+    if cached is not None and time.monotonic() - _DISMISSALS_CACHE["stored_at"] < _DISMISSALS_CACHE_TTL:
+        return jsonify({"dismissed": list(cached)}), 200
+    conn = None
+    cur = None
+    try:
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+        cur.execute(
+            "SELECT dismissal_key FROM dismissed_synthetic_alerts "
+            "ORDER BY dismissed_at DESC LIMIT 500")
+        keys = [r["dismissal_key"] for r in cur.fetchall()]
+        _DISMISSALS_CACHE.update(keys=keys, stored_at=time.monotonic())
+        return jsonify({"dismissed": keys}), 200
+    except Exception as e:
+        if cached is not None:
+            # Stale dismissals beat an error: worst case a dismissed
+            # synthetic reappears until the next successful read.
+            return jsonify({"dismissed": list(cached)}), 200
+        return _server_error(e, "list_synthetic_dismissals")
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/alerts/synthetic-dismissals", methods=["POST"])
+def dismiss_synthetic_alert():
+    """Persist one synthetic dismissal. Body: {"dismissal_key": ...}.
+    Idempotent: dismissing the same key twice still returns success."""
+    if not verify_device_access(request):
+        return jsonify({"error": "Unauthorized"}), 401
+    if _body_is_non_object():
+        return jsonify({"success": False, "error": "JSON body must be an object"}), 400
+    key = (_json_object_body() or {}).get("dismissal_key")
+    if not isinstance(key, str) or not _SYNTHETIC_KEY_RE.match(key):
+        return jsonify({"success": False, "error": "dismissal_key must look like tds-high@2026-10-08T12:50:46"}), 400
+    conn = None
+    cur = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT IGNORE INTO dismissed_synthetic_alerts (dismissal_key) VALUES (%s)",
+            (key,),
+        )
+        conn.commit()
+        if _DISMISSALS_CACHE["keys"] is not None and key not in _DISMISSALS_CACHE["keys"]:
+            _DISMISSALS_CACHE["keys"] = [key] + list(_DISMISSALS_CACHE["keys"])
+            _DISMISSALS_CACHE["stored_at"] = time.monotonic()
+        return jsonify({"success": True, "dismissal_key": key}), 200
+    except Exception as e:
+        return _server_error(e, "dismiss_synthetic_alert")
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/readings/history", methods=["GET"])
+def history():
+    conn = None
+    cur = None
+
+    try:
+        hours = _get_int_param("hours", 24, minimum=1, maximum=24*90)
+        limit = _get_int_param("limit", 500, minimum=1, maximum=5000)
+        if hours is None or limit is None:
+            return jsonify({"error": "hours/limit must be integers"}), 400
+        since = datetime.utcnow() - timedelta(hours=hours)
+
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+
+        cur.execute("""
+            SELECT id, timestamp, water_level, tds, turbidity, temperature,
+                   pump_status, anomaly_flag, anomaly_score, predicted_level
+            FROM sensor_readings
+            WHERE timestamp >= %s
+            ORDER BY timestamp DESC, id DESC
+            LIMIT %s
+        """, (since, limit))
+
+        rows = cur.fetchall()
+
+        for row in rows:
+            if row.get("timestamp"):
+                row["timestamp"] = row["timestamp"].isoformat()
+            label, rule_match = weak_label_for(row)
+            row["weak_label"] = label
+            row["fault_rule_match"] = rule_match
+
+        return jsonify(rows)
+
+    except Exception as e:
+        return _server_error(e)
+
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/labels", methods=["GET"])
+def labels():
+    """Read-only weak labels for a reading or an ID range.
+
+    Query: ?id=10194  OR  ?from_id=10193&to_id=10259
+    (to_id - from_id is clamped to 5000, like /api/readings/history.)
+    No INSERT/UPDATE/DELETE, no auth change: this route has the same
+    access model as /api/readings/history in this backend copy.
+    """
+    conn = None
+    cur = None
+    try:
+        # NOTE (deploy fix, 2026-10-27): _get_int_param clamps to maximum=5000
+        # by default, which turned ?id=10194 into id 5000. Reading ids go to
+        # 11221, so raise the clamp here; the 5000-row range clamp below stays.
+        single = _get_int_param("id", None, maximum=100000)
+        from_id = _get_int_param("from_id", None, maximum=100000)
+        to_id = _get_int_param("to_id", None, maximum=100000)
+        if single is None and (from_id is None or to_id is None):
+            return jsonify({"error": "supply ?id= or ?from_id=&to_id="}), 400
+        if single is not None:
+            from_id, to_id = single, single
+        if to_id - from_id > 5000:
+            to_id = from_id + 5000
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+        cur.execute("""
+            SELECT id, timestamp, water_level, tds, turbidity, temperature,
+                   pump_status, anomaly_flag, anomaly_score, predicted_level
+            FROM sensor_readings
+            WHERE id BETWEEN %s AND %s
+            ORDER BY id ASC
+        """, (from_id, to_id))
+        rows = cur.fetchall()
+        out = []
+        for row in rows:
+            if row.get("timestamp"):
+                row["timestamp"] = row["timestamp"].isoformat()
+            label, rule_match = weak_label_for(row)
+            row["weak_label"] = label
+            row["fault_rule_match"] = rule_match
+            # A-10 (2026-10-27): anomaly_flag is the ENVELOPE flag
+            # (1 = outside envelope), NOT an Isolation Forest prediction.
+            # IF output is anomaly_score only. envelope_flag is the
+            # correct name; if_flag is a deprecated alias, kept for
+            # one deploy for existing consumers.
+            row["envelope_flag"] = row.pop("anomaly_flag", 0)
+            row["if_flag"] = row["envelope_flag"]
+            out.append(row)
+        return jsonify(out)
+    except Exception as e:
+        return _server_error(e)
+    finally:
+        safe_close(cur, conn)
+
+
+def _forecast_depletion(pump_off_forecast, current_level, step_seconds=9):
+    """Depletion rate from the pump-OFF forecast's own trend.
+
+    CANONICAL SLOPE (2026-11-08 review fix): the LSTM's first-step
+    prediction jumps ~0.64% below the current level and then flattens
+    (live: 45.42 -> 44.78, 44.61, 44.51, 44.48, 44.49, 44.53), so
+    extrapolating the FIRST-step drop (0.64% x 400 steps/h = 256%/h,
+    "empty in 11 min") is wrong. The honest rate is the forecast's
+    trend over its whole horizon — the same formula the dashboard uses
+    ((last - first) / (steps x 9 s)): (44.78 - 44.53) / 54 s = 16.7%/h,
+    empty in ~2.7 h from 45.4%.
+
+    Returns (usage_rate_per_hour, hours_until_empty); each None when
+    the forecast shows no drawdown.
+    """
+    if not pump_off_forecast or current_level is None or current_level <= 0:
+        return None, None
+    try:
+        first_level = float(pump_off_forecast[0]["predicted_level"])
+        last_level = float(pump_off_forecast[-1]["predicted_level"])
+    except (KeyError, TypeError, ValueError):
+        return None, None
+    horizon_seconds = len(pump_off_forecast) * step_seconds
+    if horizon_seconds <= 0:
+        return None, None
+    drop_per_hour = (first_level - last_level) / horizon_seconds * 3600
+    if drop_per_hour <= 0.01:
+        return None, None
+    return round(drop_per_hour, 3), round(current_level / drop_per_hour, 2)
+
+
+@app.route("/api/predictions", methods=["GET"])
+def predictions():
+    """
+    Water level forecast + anomaly status.
+
+    Two short-horizon scenarios (6 steps x ~9s):
+      pump_on_forecast  - pump stays ON  (fill / rising)
+      pump_off_forecast - pump stays OFF (depletion)
+
+    hours_until_empty is from the pump-OFF scenario so it correctly
+    reflects how long tank lasts without refilling.
+    """
+    conn = None
+    cur = None
+
+    try:
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+
+        cur.execute("""
+            SELECT id, water_level, tds, turbidity, temperature,
+                   pump_status, anomaly_flag, anomaly_score, timestamp,
+                   TIMESTAMPDIFF(SECOND, timestamp, NOW())
+                       AS reading_age_seconds
+            FROM sensor_readings
+            ORDER BY timestamp DESC, id DESC
+            LIMIT 1
+        """)
+
+        row = cur.fetchone()
+
+        if not row:
+            return jsonify({
+                "data_available": False,
+                "ml_online": lstm_predictor.is_loaded or (lr_model is not None),
+                "error": "No sensor readings in database yet."
+            }), 404
+
+        if not lstm_predictor.is_loaded and not lr_model:
+            return jsonify({
+                "data_available": False,
+                "ml_online": False,
+                "error": "ML model not loaded."
+            }), 503
+
+        # Fetch recent 10 readings to construct LSTM sequence window
+        cur.execute("""
+            SELECT water_level, temperature, tds, turbidity, pump_status
+            FROM sensor_readings
+            ORDER BY timestamp DESC, id DESC
+            LIMIT 10
+        """)
+        recent_rows = cur.fetchall()
+        recent_rows = list(reversed(recent_rows)) if recent_rows else [row]
+
+        current_level = float(row["water_level"] or 0)
+        current_tds   = float(row["tds"]         or 0)
+        current_turb  = float(row.get("turbidity") or 0)
+        current_temp  = float(row["temperature"]  or 0)
+        anomaly_detected = bool(row.get("anomaly_flag", 0))
+        anomaly_score    = float(row.get("anomaly_score") or 0)
+
+        base_time = datetime.utcnow()
+
+        # Forecast steps are ~9s apart (training data cadence), NOT hours.
+        STEP_SECONDS = 9
+
+        def _run_forecast(pump_state):
+            """Roll 6 predictions with fixed pump state using LSTM or LR fallback."""
+            out = []
+            if lstm_predictor.is_loaded:
+                lstm_forecast = lstm_predictor.forecast_horizon(recent_rows, pump_state=pump_state, steps=6)
+                for h, level in enumerate(lstm_forecast, start=1):
+                    quality = max(0, min(100, 100 - (current_tds / 10) - (current_turb * 3)))
+                    out.append({
+                        "step":            h,
+                        "timestamp":       (base_time + timedelta(seconds=h * STEP_SECONDS)).isoformat(),
+                        "predicted_level": round(max(0.0, min(100.0, float(level))), 2),
+                        "pump_assumed":    pump_state,
+                        "quality_score":   round(quality, 1),
+                    })
+            else:
+                level = current_level
+                for h in range(1, 7):
+                    state = {
+                        "water_level": level,
+                        "tds":         current_tds,
+                        "turbidity":   current_turb,
+                        "temperature": current_temp,
+                        "pump_status": pump_state,
+                    }
+                    feats = build_lr_features(state)
+                    pred  = float(lr_model.predict(feats)[0])
+                    level = max(0.0, min(100.0, pred))
+                    quality = max(0, min(100, 100 - (current_tds / 10) - (current_turb * 3)))
+                    out.append({
+                        "step":            h,
+                        "timestamp":       (base_time + timedelta(seconds=h * STEP_SECONDS)).isoformat(),
+                        "predicted_level": round(max(0.0, min(100.0, float(level))), 2),
+                        "pump_assumed":    pump_state,
+                        "quality_score":   round(quality, 1),
+                    })
+            return out
+
+        pump_on_forecast  = _run_forecast(pump_state=1)
+        pump_off_forecast = _run_forecast(pump_state=0)
+
+        # Depletion estimate: pump-OFF scenario (tank drains), from the
+        # forecast's own horizon trend — see _forecast_depletion.
+        usage_rate_per_hour, hours_until_empty = _forecast_depletion(
+            pump_off_forecast, current_level, STEP_SECONDS
+        )
+
+        # Recommended pump-ON time: 2 hours before empty
+        recommended_pump_time = None
+        if hours_until_empty is not None and hours_until_empty > 2:
+            trigger_dt = base_time + timedelta(hours=hours_until_empty - 2)
+            recommended_pump_time = trigger_dt.strftime("%H:%M")
+
+        # Fill duration: space left to the 85% hardware cutoff (the
+        # live pump limit, not the 95% thesis design target) / 2.2%/min.
+        space_to_fill = max(0, 85 - current_level)
+        estimated_fill_minutes = round(space_to_fill / 2.2) if space_to_fill > 0 else 0
+
+        # Risk / confidence. These are heuristic risk confidences for the
+        # risk band, NOT calibrated probabilities — never present them as
+        # a measured model confidence.
+        if anomaly_detected:
+            risk_level, confidence = "High", 88
+        elif hours_until_empty is not None and hours_until_empty < 6:
+            risk_level, confidence = "Medium", 91
+        else:
+            risk_level, confidence = "Low", 94
+
+        anomaly_message = (
+            "Anomaly detected — check sensors or water quality."
+            if anomaly_detected
+            else "No anomaly detected. All readings within normal limits."
+        )
+
+        return jsonify({
+            "data_available":  True,
+            "ml_online":       True,
+
+            "anomaly_detected":   anomaly_detected,
+            "anomaly_score":      round(anomaly_score, 4),
+            # Envelope flag is the deployed anomaly decision; the IF score
+            # is a separate raw model output (negative = outlier side) and
+            # is NEVER a confidence. anomaly_confidence is the risk
+            # confidence above when an anomaly is detected, else None —
+            # never 0 alongside detected=true.
+            "envelope_flag":      int(anomaly_detected),
+            "anomaly_confidence": confidence if anomaly_detected else None,
+            "current_prediction": "Anomaly" if anomaly_detected else "Normal",
+            "prediction":         "Anomaly" if anomaly_detected else "Normal",
+            "anomaly_message":    anomaly_message,
+
+            "current_level":       round(current_level, 2),
+            "current_temperature": round(current_temp, 2),
+
+            "hours_until_empty":   hours_until_empty,
+            "tank_empty_in_hours": hours_until_empty,
+            "usage_rate_per_hour": usage_rate_per_hour,
+
+            "recommended_pump_time":           recommended_pump_time,
+            "estimated_fill_duration_minutes": estimated_fill_minutes,
+
+            "risk_level": risk_level,
+            "confidence": confidence,
+            "confidence_type": "heuristic_risk_band_not_probability",
+            "quality_score_type": "heuristic",
+            "fill_target_level_pct": 85,
+            "reading_id": row.get("id"),
+            "reading_timestamp": row["timestamp"].isoformat()
+                if row.get("timestamp") else None,
+            "reading_age_seconds": row.get("reading_age_seconds"),
+            "stale": bool(row.get("reading_age_seconds") is not None
+                          and row["reading_age_seconds"] > 120),
+
+            "prediction_model_name": "LSTM Neural Network (ONNX Runtime)" if lstm_predictor.is_loaded else "Linear Regression",
+            "forecast_model_name":   "LSTM Neural Network (ONNX Runtime)" if lstm_predictor.is_loaded else "Linear Regression",
+
+            "model_metrics": {
+                "mae":                  round(lstm_predictor.metrics.get("mae"), 3) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("mae") is not None) else None,
+                "mae_hours":            round(lstm_predictor.metrics.get("mae"), 3) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("mae") is not None) else None,
+                "rmse":                 round(lstm_predictor.metrics.get("rmse"), 3) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("rmse") is not None) else None,
+                "r2_score":             round(lstm_predictor.metrics.get("r2"), 4) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("r2") is not None) else None,
+                "f1_score":             round(lstm_predictor.metrics.get("f1"), 3) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("f1") is not None) else None,
+                "model_version":        "AquaFlow-LSTM-v2 (Hardware Trained)" if lstm_predictor.is_loaded else "baseline-v1",
+                "training_data_source": "Production database: TiDB Cloud. LSTM trained on the legacy Sep 28-30 training file (9,594 readings); that file is not current production data." if lstm_predictor.is_loaded else None,
+                "metrics_provenance": "Legacy Sep 28-30 training-file score; not a current multi-seed evaluation (audit A-01). R2 is reported as R2 only.",
+            },
+
+            "forecast":             pump_on_forecast if int(row.get("pump_status") or 0) == 1 else pump_off_forecast,
+            "pump_on_forecast":     pump_on_forecast,
+            "pump_off_forecast":    pump_off_forecast,
+            # A-02 (2026-10-27): the forecast is 6 steps x 9 s = ~54 s,
+            # NOT 24 hours. quality_forecast_54s is the correct name;
+            # quality_forecast_24h is kept as a deprecated alias only.
+            "forecast_step_seconds": STEP_SECONDS,
+            "forecast_horizon_seconds": 6 * STEP_SECONDS,
+            "forecast_horizon_label": "6 steps (~54 seconds at 9 s cadence)",
+            "quality_forecast_54s": pump_on_forecast if int(row.get("pump_status") or 0) == 1 else pump_off_forecast,
+            "quality_forecast_24h": pump_on_forecast if int(row.get("pump_status") or 0) == 1 else pump_off_forecast,
+
+            "updated": base_time.isoformat(),
+        })
+
+    except Exception as e:
+        return _server_error(e, "predictions")
+
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/dashboard", methods=["GET"])
+def dashboard():
+    conn = None
+    cur = None
+
+    try:
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+
+        cur.execute("""
+            SELECT id, timestamp, water_level, tds, turbidity, temperature,
+                   pump_status, anomaly_flag, anomaly_score, predicted_level
+            FROM sensor_readings
+            ORDER BY timestamp DESC, id DESC
+            LIMIT 1
+        """)
+
+        latest = cur.fetchone()
+
+        cur.execute("""
+            SELECT COUNT(*) AS cnt
+            FROM sensor_readings
+            WHERE anomaly_flag = 1
+              AND timestamp >= %s
+        """, (datetime.utcnow() - timedelta(hours=24),))
+
+        anomalies_24h = cur.fetchone()["cnt"]
+
+        cur.execute("SELECT COUNT(*) AS cnt FROM sensor_readings")
+        total = cur.fetchone()["cnt"]
+
+        if latest and latest.get("timestamp"):
+            latest["timestamp"] = latest["timestamp"].isoformat()
+        if latest:
+            label, rule_match = weak_label_for(latest)
+            latest["weak_label"] = label
+            latest["fault_rule_match"] = rule_match
+
+        return jsonify({
+            "latest": latest,
+            "anomalies_24h": anomalies_24h,
+            "total_readings": total,
+            "ml_online": (lstm_predictor.is_loaded or lr_model is not None) and iso_model is not None and scaler is not None,
+            "lstm_online": lstm_predictor.is_loaded,
+            "db_connected": True,
+            "temperature_enabled": True,
+            "flow_rate_removed": True,
+            "system_status": "warning" if anomalies_24h > 5 else "normal"
+        })
+
+    except Exception as e:
+        return _server_error(e)
+
+    finally:
+        safe_close(cur, conn)
+
+
+
+# Pump ON safeguards (2026-12-14, Uzair approved): ON is the dangerous
+# direction, so it requires a fresh reading and a not-full tank. OFF is
+# always allowed. Accepted commands auto-expire after 2 minutes so a
+# command can never fire late when the ESP32 reconnects.
+PUMP_ON_MAX_READING_AGE_SECONDS = 120
+PUMP_ON_MAX_LEVEL_PCT = 85.0
+PUMP_COMMAND_AUTO_EXPIRE_MINUTES = 2
+
+
+def _auto_expire_old_commands(cur):
+    """Expire accepted commands older than the auto-expire window."""
+    cur.execute("""
+        UPDATE pump_commands
+        SET status = 'expired'
+        WHERE status = 'accepted'
+          AND timestamp < NOW() - INTERVAL %s MINUTE
+    """, (PUMP_COMMAND_AUTO_EXPIRE_MINUTES,))
+    return cur.rowcount
+
+
+def _cancel_pending_on_commands(cur):
+    """OFF priority (2026-12-17): a manual OFF supersedes every still-
+    pending accepted ON, so an earlier web/app ON can never fire after
+    the OFF when the ESP32 next polls. Uses the existing 'expired'
+    status vocabulary (no schema change; firmware must act only on
+    status='accepted'), so web/app history rendering is unchanged."""
+    cur.execute("""
+        UPDATE pump_commands
+        SET status = 'expired'
+        WHERE status = 'accepted'
+          AND command = 'ON'
+    """)
+    return cur.rowcount
+
+
+def _pump_on_rejection(latest, pending_on_id=None):
+    """Pure ON decision table. Returns (error, message, extra) or None
+    when ON may be accepted. Order is deliberate: no/stale/full first
+    (existing safeguards), then duplicate-ON arbitration -- if the
+    ESP32 already reports pump_status=1 (e.g. local auto-fill below
+    20%) a web/app ON is a duplicate, not an override; likewise a
+    still-pending accepted ON must not stack. OFF never reaches here:
+    OFF is always allowed. This is cloud-side arbitration only; it
+    cannot stop ESP32 local auto logic re-starting the pump after a
+    manual OFF -- that mode lock must live in firmware."""
+    if latest is None:
+        return ("pump_on_rejected_no_reading",
+                "Pump ON rejected: no sensor reading available. "
+                "OFF is always allowed.", {})
+    age = latest.get("age_seconds")
+    if age is None or age > PUMP_ON_MAX_READING_AGE_SECONDS:
+        return ("pump_on_rejected_stale_reading",
+                "Pump ON rejected: latest sensor reading is stale "
+                f"({age}s old, limit "
+                f"{PUMP_ON_MAX_READING_AGE_SECONDS}s). "
+                "OFF is always allowed.",
+                {"reading_age_seconds": age})
+    level = latest.get("water_level")
+    try:
+        level_value = float(level)
+    except (TypeError, ValueError):
+        level_value = None
+    if level_value is None or level_value >= PUMP_ON_MAX_LEVEL_PCT:
+        return ("pump_on_rejected_tank_full",
+                "Pump ON rejected: water level is "
+                f"{level}% (limit {PUMP_ON_MAX_LEVEL_PCT:.0f}%). "
+                "OFF is always allowed.",
+                {"water_level": level})
+    try:
+        already_on = int(latest.get("pump_status") or 0) == 1
+    except (TypeError, ValueError):
+        already_on = False
+    if already_on:
+        return ("pump_on_rejected_already_on",
+                "Pump ON rejected: pump is already ON (latest reading "
+                "pump_status=1, e.g. ESP32 local auto-fill). "
+                "OFF is always allowed.",
+                {"water_level": level, "pump_status": 1})
+    if pending_on_id is not None:
+        return ("pump_on_rejected_pending_on",
+                "Pump ON rejected: an ON command is already pending "
+                f"(command_id {pending_on_id}). "
+                "OFF is always allowed and cancels it.",
+                {"pending_command_id": pending_on_id})
+    return None
+
+
+@app.route("/api/command", methods=["POST"])
+def pump_command():
+    conn = None
+    cur = None
+
+    try:
+        if not verify_device_access(request):
+            return jsonify({"error": "Unauthorized: Invalid or missing X-Device-Key / X-API-Key"}), 401
+
+        if _body_is_non_object():
+            return jsonify({"success": False,
+                            "message": "JSON body must be an object"}), 400
+        data = _json_object_body() or {}
+        raw_command = data.get("command", "")
+        command = raw_command.strip().upper() if isinstance(raw_command, str) else ""
+
+        if command not in ("ON", "OFF"):
+            return jsonify({
+                "success": False,
+                "message": "Command must be ON or OFF"
+            }), 400
+
+        # source column is VARCHAR(50); record who asked (web/app/api)
+        # without letting an over-long value fail the insert.
+        source = (str(data.get("source", "api")).strip() or "api")[:50]
+        emergency = _parse_emergency(data.get("emergency"))
+        _rtm = data.get("response_time_ms", 0)
+        try:
+            response_time_ms = 0 if isinstance(_rtm, bool) else int(float(_rtm or 0))
+        except (TypeError, ValueError):
+            response_time_ms = 0
+
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+
+        # Auto-expire first: stale accepted commands must never run late.
+        _auto_expire_old_commands(cur)
+        conn.commit()
+
+        cancelled_pending_on = 0
+        if command == "OFF":
+            # OFF priority: expire any pending ON first, in the same
+            # transaction as the OFF insert below, so the ESP32 can
+            # never see an actionable ON newer than this OFF decision.
+            # OFF itself is never rejected (no reading/stale/full/
+            # already-off checks).
+            cancelled_pending_on = _cancel_pending_on_commands(cur)
+        else:  # ON
+            cur.execute("""
+                SELECT water_level, pump_status,
+                       TIMESTAMPDIFF(SECOND, timestamp, NOW()) AS age_seconds
+                FROM sensor_readings
+                ORDER BY timestamp DESC, id DESC
+                LIMIT 1
+            """)
+            latest = cur.fetchone()
+            cur.execute("""
+                SELECT id FROM pump_commands
+                WHERE status = 'accepted' AND command = 'ON'
+                ORDER BY timestamp DESC, id DESC
+                LIMIT 1
+            """)
+            pending = cur.fetchone()
+            rejection = _pump_on_rejection(
+                latest, pending.get("id") if pending else None)
+            if rejection is not None:
+                error, message, extra = rejection
+                return jsonify({
+                    "success": False,
+                    "error": error,
+                    "message": message,
+                    **extra,
+                }), 409
+
+        cur.execute("""
+            INSERT INTO pump_commands
+                (command, source, emergency, status, response_time_ms)
+            VALUES (%s, %s, %s, %s, %s)
+        """, (
+            command,
+            source,
+            emergency,
+            "accepted",
+            response_time_ms
+        ))
+
+        command_id = cur.lastrowid
+        conn.commit()
+
+        # Response shape unchanged (success/message/command_id/
+        # timestamp); cancelled_pending_on is an additive extra.
+        # 'accepted' = stored for ESP32 poll, NOT relay-confirmed.
+        return jsonify({
+            "success": True,
+            "message": f"Pump {command} command accepted",
+            "command_id": command_id,
+            "timestamp": datetime.utcnow().isoformat(),
+            "cancelled_pending_on": cancelled_pending_on
+        }), 201
+
+    except Exception as e:
+        logger.error(f"Pump command error: {e}")
+        return _server_error(e)
+
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/commands", methods=["GET"])
+def pump_commands():
+    conn = None
+    cur = None
+
+    try:
+        # A-07 (2026-10-27): pump-command history is device-gated, like
+        # ingest/command. ESP32 callers must send X-Device-Key.
+        if not verify_device_access(request):
+            return jsonify({"error": "Unauthorized: Invalid or missing X-Device-Key / X-API-Key"}), 401
+        limit = _get_int_param("limit", 20)
+        if limit is None:
+            return jsonify({"error": "limit must be an integer"}), 400
+
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+
+        _auto_expire_old_commands(cur)
+        conn.commit()
+
+        cur.execute("""
+            SELECT *
+            FROM pump_commands
+            ORDER BY timestamp DESC, id DESC
+            LIMIT %s
+        """, (limit,))
+
+        rows = cur.fetchall()
+
+        for row in rows:
+            if row.get("timestamp"):
+                row["timestamp"] = row["timestamp"].isoformat()
+            if row.get("acked_at"):
+                row["acked_at"] = row["acked_at"].isoformat()
+            row["ack_mismatch"] = _ack_mismatch(row)
+            row["ack_status"] = (
+                "relay_mismatch" if row["ack_mismatch"]
+                else "relay_confirmed" if row.get("status") == "acked"
+                else "relay_not_confirmed")
+            # ESP32 poll: act only on newest status='accepted' row,
+            # remember its id, then POST /api/commands/<id>/ack.
+
+        return jsonify(rows)
+
+    except Exception as e:
+        return _server_error(e)
+
+    finally:
+        safe_close(cur, conn)
+
+
+
+
+def _ack_decision(row, executed):
+    """Pure ACK decision table. Returns (http, error, message)."""
+    if row is None:
+        return (404, "command_not_found", "Command not found.")
+    if executed not in (0, 1):
+        return (400, "invalid_pump_status",
+                "pump_status must be 0 or 1.")
+    if row.get("status") == "acked":
+        return (200, None, "Already acknowledged (idempotent).")
+    if row.get("status") != "accepted":
+        return (409, "command_not_ackable",
+                f"Command status is {row.get('status')}; only a fresh "
+                "accepted command can be acknowledged.")
+    return (200, None, "Relay acknowledgement recorded.")
+
+
+@app.route("/api/commands/<int:command_id>/ack", methods=["POST"])
+@app.route("/api/commands/ack", methods=["POST"])
+def ack_pump_command(command_id=None):
+    """Relay ACK from ESP32 after it actuates the relay.
+
+    Device-key gated. Body: {"command_id": 123, "pump_status": 0|1}
+    (command_id in body only for /api/commands/ack). Idempotent:
+    repeat ACK returns the stored acked_at unchanged. Only fresh
+    status='accepted' commands ack; expired ones return 409 so a
+    late ACK can never resurrect a stale command.
+    """
+    conn = None
+    cur = None
+    try:
+        if not verify_device_access(request):
+            return jsonify({"error": "Unauthorized: Invalid or missing X-Device-Key / X-API-Key"}), 401
+        if _body_is_non_object():
+            return jsonify({"success": False,
+                            "error": "invalid_body",
+                            "message": "JSON body must be an object."}), 400
+        data = _json_object_body() or {}
+        if command_id is None:
+            if type(data.get("command_id")) is not int:
+                return jsonify({"success": False,
+                                "error": "command_id_required",
+                                "message": "command_id must be an integer."}), 400
+            command_id = data["command_id"]
+        raw = data.get("pump_status", data.get("executed_pump_status"))
+        # Exactly int 0/1: bool/float/str are rejected, never coerced
+        # (int(1.9)==1 and int(True)==1 hid malformed firmware payloads).
+        executed = raw if type(raw) is int and raw in (0, 1) else None
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+        _auto_expire_old_commands(cur)
+        conn.commit()
+        cur.execute("SELECT * FROM pump_commands WHERE id = %s",
+                    (command_id,))
+        row = cur.fetchone()
+        http, error, message = _ack_decision(row, executed)
+        if error:
+            return jsonify({"success": False, "error": error,
+                            "message": message,
+                            "command_id": command_id}), http
+        if row.get("status") != "acked":
+            cur.execute("""
+                UPDATE pump_commands
+                SET status = 'acked', acked_at = NOW(),
+                    executed_pump_status = %s
+                WHERE id = %s AND status = 'accepted'
+            """, (executed, command_id))
+            conn.commit()
+            cur.execute("SELECT * FROM pump_commands WHERE id = %s",
+                        (command_id,))
+            row = cur.fetchone()
+        mismatch = _ack_mismatch(row)
+        return jsonify({
+            "success": True, "message": message,
+            "command_id": command_id, "status": "acked",
+            "ack_status": "relay_mismatch" if mismatch else "relay_confirmed",
+            "ack_mismatch": mismatch,
+            "executed_pump_status": row.get("executed_pump_status"),
+            "acked_at": row["acked_at"].isoformat()
+                if row.get("acked_at") else None,
+        }), 200
+    except Exception as e:
+        logger.error(f"Pump ACK error: {e}")
+        return _server_error(e)
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/commands/expire-stale", methods=["POST"])
+def expire_stale_commands():
+    """Expire stale accepted pump commands so they can never run late.
+
+    Device-key gated like POST /api/command. Body (optional):
+    {"older_than_minutes": 10} -- only commands older than this expire.
+    Safety cleanup 2026-12-14: old accepted rows must not fire when the
+    ESP32 powers up after being offline.
+    """
+    conn = None
+    cur = None
+    try:
+        if not verify_device_access(request):
+            return jsonify({"error": "Unauthorized: Invalid or missing X-Device-Key / X-API-Key"}), 401
+        if _body_is_non_object():
+            return jsonify({"success": False, "message": "JSON body must be an object"}), 400
+        data = _json_object_body() or {}
+        _mins = data.get("older_than_minutes", 10)
+        try:
+            if isinstance(_mins, (bool, float)):
+                raise ValueError("not an integer")
+            minutes = int(_mins)
+        except (TypeError, ValueError):
+            return jsonify({"success": False, "message": "older_than_minutes must be an integer"}), 400
+        if minutes < 1 or minutes > 10080:
+            return jsonify({"success": False, "message": "older_than_minutes must be 1..10080"}), 400
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("""
+            UPDATE pump_commands
+            SET status = 'expired'
+            WHERE status = 'accepted'
+              AND timestamp < NOW() - INTERVAL %s MINUTE
+        """, (minutes,))
+        expired = cur.rowcount
+        conn.commit()
+        return jsonify({"success": True, "expired": expired,
+                        "older_than_minutes": minutes})
+    except Exception as e:
+        return _server_error(e)
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/readings/<int:reading_id>", methods=["DELETE"])
+def delete_zero_reading(reading_id):
+    """Delete one all-zero test reading (empty ingest probe artifact).
+
+    Device-key gated. Refuses to delete any row with real sensor values,
+    so this can never remove genuine telemetry.
+    """
+    conn = None
+    cur = None
+    try:
+        if not verify_device_access(request):
+            return jsonify({"error": "Unauthorized: Invalid or missing X-Device-Key / X-API-Key"}), 401
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("""
+            DELETE FROM sensor_readings
+            WHERE id = %s
+              AND water_level = 0 AND tds = 0
+              AND turbidity = 0 AND temperature = 0
+        """, (reading_id,))
+        deleted = cur.rowcount
+        conn.commit()
+        if deleted == 0:
+            return jsonify({"success": False,
+                            "message": "No all-zero reading with that id"}), 404
+        return jsonify({"success": True, "deleted": deleted, "id": reading_id})
+    except Exception as e:
+        return _server_error(e)
+    finally:
+        safe_close(cur, conn)
+
+
+@app.route("/api/fcm-token", methods=["POST"])
+@app.route("/api/notifications/register", methods=["POST"])
+def register_fcm_token():
+    conn = None
+    cur = None
+
+    try:
+        # A-07 (2026-10-27): device-key gate enabled. Uzair confirmed
+        # the Flutter app sends the key for fcm-token registration.
+        if not verify_device_access(request):
+            return jsonify({"error": "Unauthorized: Invalid or missing X-Device-Key / X-API-Key"}), 401
+        if _body_is_non_object():
+            return jsonify({"success": False,
+                            "message": "JSON body must be an object"}), 400
+        data = _json_object_body() or {}
+
+        _raw_token = (data.get("token") or data.get("fcm_token")
+                      or data.get("firebase_token")
+                      or data.get("device_token") or "")
+        token = _raw_token.strip() if isinstance(_raw_token, str) else ""
+
+        if not token:
+            return jsonify({
+                "success": False,
+                "message": "token is required"
+            }), 400
+        if len(token) > 400:
+            return jsonify({
+                "success": False,
+                "message": "token too long"
+            }), 400
+
+        device_id = (str(data.get("device_id", "")).strip() or None)
+        if device_id:
+            device_id = device_id[:100]
+        platform = (str(data.get("platform", "")).strip().lower() or None)
+        if platform:
+            platform = platform[:30]
+
+        conn = get_db()
+        cur = conn.cursor()
+
+        cur.execute("""
+            INSERT INTO fcm_tokens (token, device_id, platform, last_seen)
+            VALUES (%s, %s, %s, CURRENT_TIMESTAMP)
+            ON DUPLICATE KEY UPDATE
+                device_id = VALUES(device_id),
+                platform = VALUES(platform),
+                last_seen = CURRENT_TIMESTAMP
+        """, (token, device_id, platform))
+
+        conn.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "FCM token registered"
+        }), 201
+
+    except Exception as e:
+        logger.error(f"FCM token registration error: {e}")
+        return _server_error(e)
+
+    finally:
+        safe_close(cur, conn)
+
+
+# ── Main ──────────────────────────────────────────────────────
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)

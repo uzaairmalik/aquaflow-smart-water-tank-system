@@ -1,0 +1,70 @@
+<!-- AquaFlow Unified Portal Management Header & Pill Navigation -->
+{# Pill layout (wrap, never sideways-scroll) lives in design-system.css §5. #}
+<div class="portal-header-banner">
+    <div class="portal-banner-main">
+        <div class="portal-banner-brand">
+            <!-- Dec 3 fix 16: one H1 per page, from the same `title` the
+                 nav pills already use for their active state — no app.py
+                 change needed. Unknown/missing title falls back to the
+                 old generic heading, so Control/Settings keep working. -->
+            {% set page_h1 = {
+                'Dashboard': 'Dashboard',
+                'Water Quality': 'Water Quality',
+                'Quality': 'Water Quality',
+                'ML Predictions': 'Predictions',
+                'Predictions': 'Predictions',
+                'History': 'History',
+                'Pump Control': 'Pump Control',
+                'Alerts': 'Alerts',
+                'System Overview': 'System Overview',
+                'Settings': 'Settings'
+            }.get(title, 'AquaFlow Web Portal & Management Dashboard') %}
+            <h1 class="portal-title">{{ page_h1 }}</h1>
+            <p class="portal-subtitle">Smart water tank monitoring &bull; COMSATS University Islamabad, Abbottabad Campus</p>
+        </div>
+        {# Neutral "checking" state until base.html JS paints the real
+           live / stale / demo state (data-state + inline colours). #}
+        <div class="portal-sync-status" data-state="checking" role="status">
+            <span class="portal-sync-dot" id="portalDataDot" aria-hidden="true"></span>
+            <span class="portal-sync-text" id="portalDataModeBadge">Checking telemetry…</span>
+        </div>
+    </div>
+    <nav class="portal-nav-pills" aria-label="Portal">
+        <a href="{{ url_for('dashboard') }}" class="portal-pill {% if title == 'Dashboard' %}active{% endif %}"{% if title == 'Dashboard' %} aria-current="page"{% endif %}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            Dashboard
+        </a>
+        <a href="{{ url_for('quality') }}" class="portal-pill {% if title in ['Water Quality', 'Quality'] %}active{% endif %}"{% if title in ['Water Quality', 'Quality'] %} aria-current="page"{% endif %}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+            Water Quality
+        </a>
+        <a href="{{ url_for('predictions') }}" class="portal-pill {% if title in ['ML Predictions', 'Predictions'] %}active{% endif %}"{% if title in ['ML Predictions', 'Predictions'] %} aria-current="page"{% endif %}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            Predictions
+        </a>
+        <a href="{{ url_for('history') }}" class="portal-pill {% if title == 'History' %}active{% endif %}"{% if title == 'History' %} aria-current="page"{% endif %}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            History
+        </a>
+        <a href="{{ url_for('control') }}" class="portal-pill {% if title == 'Pump Control' %}active{% endif %}"{% if title == 'Pump Control' %} aria-current="page"{% endif %}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1"/></svg>
+            Pump Control
+        </a>
+        <a href="{{ url_for('alerts_page') }}" class="portal-pill {% if title == 'Alerts' %}active{% endif %}"{% if title == 'Alerts' %} aria-current="page"{% endif %}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+            <!-- Dec 3 fix 17: "…" while the count loads — never a bare
+                 "—" that reads as an error. base.html overwrites it with
+                 the real count. -->
+            Alerts <span class="portal-pill-badge" id="portalAlertBadge" aria-hidden="true">…</span>
+        </a>
+        <a href="{{ url_for('system_overview') }}" class="portal-pill {% if title == 'System Overview' %}active{% endif %}"{% if title == 'System Overview' %} aria-current="page"{% endif %}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            System Overview
+        </a>
+        <a href="{{ url_for('settings') }}" class="portal-pill {% if title == 'Settings' %}active{% endif %}"{% if title == 'Settings' %} aria-current="page"{% endif %}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            Settings
+        </a>
+    </nav>
+</div>
+

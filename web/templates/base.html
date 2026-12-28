@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="AquaFlow operator portal — smart water tank level, quality, predictions, pump control and alerts. COMSATS University Islamabad, Abbottabad Campus FYP.">
+    <meta name="color-scheme" content="dark light">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script>window.csrfHeaders=function(){var m=document.querySelector('meta[name="csrf-token"]');return m?{'X-CSRFToken':m.content}:{};};</script>
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#050B16">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F8FB">
+    <title>{% block title %}AquaFlow{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/animations-3d.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ui-polish.css') }}">
+    {# Design-system refinement layer: loaded after ui-polish.css so its
+       tokens/shell rules win at equal specificity. Page extra_css still
+       follows, so page-specific styles keep the final word on their pages.
+       Flash-message and alert-dialog styles that used to be inline here
+       now live in design-system.css (with light-theme variants). #}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}">
+    {% block extra_css %}{% endblock %}
+    <script>
+        (function() {
+            const serverTheme = "{{ settings.defaultTheme }}";
+            let savedTheme = null;
+            try {
+                // ONE shared key ('aquaflow-theme') across showcase,
+                // login and portal. Legacy keys are read once as a
+                // fallback (login used to honour them while the portal
+                // did not, so pages could disagree on the theme) and
+                // migrated to the shared key.
+                savedTheme = localStorage.getItem('aquaflow-theme')
+                    || localStorage.getItem('aquaflow_theme')
+                    || localStorage.getItem('theme');
+                if (['light', 'dark'].includes(savedTheme)
+                        && localStorage.getItem('aquaflow-theme') !== savedTheme) {
+                    localStorage.setItem('aquaflow-theme', savedTheme);
+                }
+            } catch (error) {
+                savedTheme = null;
+            }
+            const theme = ['light', 'dark'].includes(savedTheme)
+                ? savedTheme
+                : (['light', 'dark'].includes(serverTheme) ? serverTheme : 'dark');
+            document.documentElement.setAttribute('data-theme', theme);
+            if ("{{ settings.compactCards }}" === "True") {
+                document.addEventListener('DOMContentLoaded', () => {
+                    document.body.classList.add('compact-dashboard');
+                });
+            }
+        })();
+    </script>
+</head>
+<body>
+    <a class="skip-link" href="#mainContent">Skip to main content</a>
+
+    <!-- AquaFlow Critical Telemetry Alert Modal Popup -->
+    <div id="aquaAlertModal" class="aqua-alert-modal-overlay" role="dialog" aria-modal="true" hidden aria-labelledby="alertModalTitle" aria-describedby="alertModalMessage" style="display: none;">
+        <div class="aqua-alert-dialog">
+            <div class="alert-dialog-glow" aria-hidden="true"></div>
+            <div class="alert-dialog-header">
+                <span class="alert-dialog-icon" id="alertModalIcon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                </span>
+                <div class="alert-dialog-heading">
+                    <div class="alert-dialog-top">
+                        <span class="alert-dialog-tag" id="alertModalSeverity">CRITICAL ALERT</span>
+                    </div>
+                    <h3 id="alertModalTitle">Unusual Reading Detected</h3>
+                    <small id="alertModalTimestamp"></small>
+                </div>
+                <button type="button" class="alert-dialog-close" id="alertModalClose" aria-label="Close alert popup">&times;</button>
+            </div>
+            <div class="alert-dialog-body">
+                <p id="alertModalMessage">TDS or cloudiness went above the safe drinking limit.</p>
+                <div class="alert-dialog-telemetry-strip" id="alertModalTelemetry">
+                    <div class="telemetry-pill"><span>Caused by:</span> <strong id="alertModalTrigger">Sensor limit</strong></div>
+                    <div class="telemetry-pill"><span>Detected by:</span> <strong id="alertModalEngine">Smart Checker</strong></div>
+                    <!-- Defect 10: the alert above quotes a past event's value
+                         (e.g. an old 16.38 NTU alert) while the tiles show the
+                         latest reading. Always show the LATEST values beside it
+                         so the two can never disagree. Filled by the shared
+                         script at the bottom of base.html when the modal opens. -->
+                    <div class="telemetry-pill"><span>Latest reading:</span> <strong id="alertModalLiveNow">—</strong></div>
+                </div>
+            </div>
+            <div class="alert-dialog-actions">
+                <button type="button" class="btn btn-secondary" id="alertModalDismiss">OK, Got It</button>
+                <a href="{{ url_for('alerts_page') }}" class="btn btn-primary" id="alertModalViewAll">View All Alerts</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-container">
+        {% include 'components/header.html' %}
+        <main class="main-content" id="mainContent" tabindex="-1">
+            <div class="page-content">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        <div class="flash-messages" role="status">
+                            {% for category, message in messages %}
+                                <div class="flash flash-{{ category }}">{{ message }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% endwith %}
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+        {% include 'components/footer.html' %}
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script>
+/* Shared portal chrome — nav data-mode pill, alert badges, avatar menus,
+   alert-modal live values. Loaded on every portal page via base.html.
+   Strings below are the shared contract with dashboard.js — do not reword. */
+document.addEventListener('DOMContentLoaded', () => {
+    const pill = document.getElementById('portalDataModeBadge');
+    const dot = document.getElementById('portalDataDot');
+    const pillWrap = pill ? pill.closest('.portal-sync-status') : null;
+    const setPillState = (state) => { if (pillWrap) pillWrap.setAttribute('data-state', state); };
+
+    async function fetchJson(url, ms) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), ms || 15000);
+        try {
+            const res = await fetch(url, { signal: controller.signal });
+            if (!res.ok) return null;
+            return await res.json();
+        } catch (e) {
+            return null;
+        } finally {
+            clearTimeout(timeoutId);
+        }
+    }
+
+    // Nav pill: live / stale / demo, from /api/web/current.
+    // Also drives the System Overview sensor ping card (same data).
+    // 17 Nov, Issue 1: paint from the shared last-known cache first, so
+    // a page switch shows the pill/ping state at once instead of waiting
+    // 15–50 s for the cold backend; the fresh fetch below replaces it.
+    const pingStrong = document.getElementById('pingSensorStrong');
+    const pingSub = document.getElementById('pingSensorSub');
+    const fmtLastReading = (iso) => {
+        if (!iso) return 'last reading unknown';
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return 'last reading unknown';
+        return 'last reading ' + d.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' });
+    };
+    // Dec 3 fix 15: amber must pass AA on white in light mode; fix 18:
+    // lastPillData lets a theme toggle repaint the pill/ping card.
+    let lastPillData = null;
+    const staleAmberText = () => document.documentElement.getAttribute('data-theme') === 'light' ? '#92400e' : '#fbbf24';
+    const staleAmberDot = () => document.documentElement.getAttribute('data-theme') === 'light' ? '#b45309' : '#f59e0b';
+    const paintPortalPill = (data) => {
+        // Dec 3 fix 15/18: remember the paint so a theme toggle can
+        // repaint it in the new theme's amber.
+        lastPillData = data;
+        const stale = !!(data && data.system_status === 'stale');
+        const live = !!(data && data.data_available && data.sensors && !stale && data.backend_reachable !== false && (data.last_reading_age_seconds == null || data.last_reading_age_seconds < 120));
+        if (pingStrong) {
+            pingStrong.innerHTML = live
+                ? '<span style="color: #34d399;">●</span> Sensor Connected'
+                : `<span style="color: ${staleAmberDot()};">●</span> Sensor Offline`;
+        }
+        if (pingSub) {
+            pingSub.textContent = live
+                ? 'Live link • ESP32 node'
+                : (fmtLastReading(data && data.timestamp) + ' — no live link');
+        }
+        if (!data || data.data_available === false || !data.sensors) {
+            setPillState('demo');
+            pill.textContent = 'Backend Offline — Last Known Data';
+            pill.style.color = document.documentElement.getAttribute('data-theme') === 'light' ? '#475569' : '#94a3b8';
+            if (dot) { dot.style.background = '#94a3b8'; dot.style.boxShadow = '0 0 0 4px rgba(148, 163, 184, 0.2)'; }
+            return;
+        }
+        if (data.system_status === 'stale') {
+            setPillState('stale');
+            // One shared formatter (window.AquaFlowFormatAge, app.js) —
+            // the same "30 days 11h ago" the tank card uses. Never raw seconds.
+            const fmt = (typeof window.AquaFlowFormatAge === 'function')
+                ? window.AquaFlowFormatAge
+                : (s => `${Math.round(Number(s) || 0)}s`);
+            pill.textContent = `Stale Data — last reading ${fmt(data.last_reading_age_seconds)} ago`;
+            pill.style.color = staleAmberText();
+            if (dot) { dot.style.background = staleAmberDot(); dot.style.boxShadow = '0 0 0 4px rgba(245, 158, 11, 0.2), 0 0 12px #f59e0b'; }
+            return;
+        }
+        setPillState('live');
+        pill.textContent = 'Live API Sync';
+        pill.style.color = document.documentElement.getAttribute('data-theme') === 'light' ? '#047857' : '#34d399';
+        if (dot) { dot.style.background = '#10b981'; dot.style.boxShadow = '0 0 0 4px rgba(16, 185, 129, 0.2), 0 0 12px #10b981'; }
+    };
+    if (pill) {
+        const cached = (typeof window.AquaFlow !== 'undefined' && window.AquaFlow.readLastKnown)
+            ? window.AquaFlow.readLastKnown() : null;
+        let pillPaintedFromCache = false;
+        if (cached && cached.current) { pillPaintedFromCache = true; paintPortalPill(cached.current); }
+        const sharedCurrent = (window.AquaFlow && window.AquaFlow.fetchCurrentShared)
+            ? window.AquaFlow.fetchCurrentShared() : fetchJson('/api/web/current');
+        // Follow the shared poller (app.js, 30 s): a pill painted
+        // "Demo Mode" while the backend was waking must clear itself
+        // when the backend answers, on the same source every page uses
+        // — never latch until reload (deep-audit bug 5).
+        window.addEventListener('aquaflow:data', (e) => {
+            if (e.detail) { pillPaintedFromCache = true; paintPortalPill(e.detail); }
+        });
+        sharedCurrent.then(data => {
+            if (data) {
+                paintPortalPill(data);
+            } else if (!pillPaintedFromCache) {
+                // Dec 3 fix 18: a failed/timed-out fetch used to leave
+                // System Overview Step 1 on "Checking sensor link…"
+                // forever (fetchJson returns null, nothing painted).
+                // Paint the honest offline state instead — the pill reads
+                // Demo Mode and Step 1 reads Sensor Offline / last
+                // reading unknown — no live link.
+                paintPortalPill(null);
+            }
+        });
+        // Dec 3 fix 15: repaint on a theme toggle so the stale amber
+        // follows the new theme instead of keeping the old one. (If
+        // nothing has painted yet, the pending fetch paints in the new
+        // theme on its own.)
+        window.addEventListener('themeChanged', () => { if (lastPillData) paintPortalPill(lastPillData); });
+    }
+
+    // Defect 11: nav pill badge + header bell badge from the same
+    // /api/web/alerts response every other alert count uses. On failure
+    // the badges keep their first-paint values — never invented. Painted
+    // from the last-known cache first (17 Nov, Issue 1).
+    const navBadge = document.getElementById('portalAlertBadge');
+    const bellBadge = document.getElementById('headerAlertCount');
+    if (navBadge || bellBadge) {
+        if (navBadge && navBadge.textContent.trim() === '—') navBadge.textContent = '…';
+        if (bellBadge && bellBadge.textContent.trim() === '—') bellBadge.textContent = '…';
+        // Deep-audit bug 2: this block used to capture the dismissed
+        // set once at load and paint with its own painter (no nav
+        // aria-label, no dashboard badge), racing dashboard.js and the
+        // watcher. Now: cached paint + fresh fetch both go through
+        // app.js visibleAlerts/paintAlertBadges/fetchAlertsShared —
+        // one dismissal-filtered source for bell/nav/feed/recent.
+        if (typeof window.AquaFlow !== 'undefined' && window.AquaFlow.paintCachedAlertBadges) {
+            const cached = window.AquaFlow.readLastKnown ? window.AquaFlow.readLastKnown() : null;
+            if (cached && cached.alerts) {
+                window.AquaFlow.paintCachedAlertBadges(cached.alerts);
+            } else {
+                // Fresh tab: paint the persisted last-known feed/count
+                // at once instead of "…" placeholders; the shared fetch
+                // below replaces it. paintCachedAlertBadges re-applies
+                // the dismissal filter, so a dismissed synthetic cannot
+                // resurrect from the persisted copy.
+                try {
+                    const persisted = JSON.parse(localStorage.getItem('aquaflow:lastAlerts') || 'null');
+                    if (persisted && Array.isArray(persisted.alerts)) {
+                        window.AquaFlow.paintCachedAlertBadges(persisted);
+                    } else {
+                        const last = JSON.parse(localStorage.getItem('aquaflow:lastUnread') || 'null');
+                        if (last && Number.isFinite(Number(last.count))) {
+                            window.AquaFlow.paintAlertBadges(Number(last.count));
+                        }
+                    }
+                } catch (e) { /* private mode */ }
+            }
+            window.AquaFlow.fetchAlertsShared({ timeoutMs: 25000 });
+        }
+    }
+
+    // Defect 19: <details> menus (avatar, system status, mobile nav) do not
+    // close on outside click or Escape by themselves — close them here.
+    const menus = Array.from(document.querySelectorAll(
+        'details.user-menu, details.system-status-menu, details.mobile-nav-menu'));
+    document.addEventListener('click', (e) => {
+        menus.forEach(m => {
+            if (m.hasAttribute('open') && !m.contains(e.target)) m.removeAttribute('open');
+        });
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') menus.forEach(m => m.removeAttribute('open'));
+    });
+
+    // Defect 10: when the alert modal opens, fill the "Latest reading" line with
+    // the same turbidity/TDS values the tiles show.
+    const modal = document.getElementById('aquaAlertModal');
+    const liveNow = document.getElementById('alertModalLiveNow');
+    const modalTitle = document.getElementById('alertModalTitle');
+    if (modal && liveNow) {
+        const paintLiveNow = (data) => {
+            if (!data || !data.sensors) return false;
+            const s = data.sensors;
+            const turb = (s.turbidity_ntu == null) ? '—' : `${Number(s.turbidity_ntu).toFixed(2)} NTU`;
+            const tds = (s.tds_ppm == null) ? '—' : `${Math.round(s.tds_ppm)} ppm`;
+            liveNow.textContent = `Turbidity ${turb} • TDS ${tds}`;
+            return true;
+        };
+        const fillLiveNow = () => {
+            // Seed from the last-known cache so the line is filled at
+            // once; the fresh fetch below replaces it (17 Nov, Issue 1).
+            const cached = (typeof window.AquaFlow !== 'undefined' && window.AquaFlow.readLastKnown)
+                ? window.AquaFlow.readLastKnown() : null;
+            const seeded = cached && cached.current ? paintLiveNow(cached.current) : false;
+            const shared = (window.AquaFlow && window.AquaFlow.fetchCurrentShared)
+                ? window.AquaFlow.fetchCurrentShared() : fetchJson('/api/web/current');
+            shared.then(data => {
+                if (!paintLiveNow(data) && !seeded) {
+                    liveNow.textContent = 'Latest data unavailable';
+                }
+            });
+        };
+        new MutationObserver(() => {
+            if (modal.style.display === 'flex') {
+                fillLiveNow();
+            }
+        }).observe(modal, { attributes: true, attributeFilter: ['style'] });
+    }
+});
+</script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

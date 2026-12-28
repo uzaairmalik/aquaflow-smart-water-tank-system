@@ -1,0 +1,910 @@
+{% extends "base.html" %}
+{% block title %}Pump Control · AquaFlow{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Neutral for "—" / unknown states: #94a3b8 is nearly invisible on
+       white light-mode cards, so light mode gets a darker neutral. The
+       JS uses var(--neutral, #94a3b8) for the same states. */
+    :root { --neutral: #94a3b8; }
+    [data-theme="light"] { --neutral: #475569; } /* 7.58:1 on white; #64748B fell to ~4:1 on tinted badges */
+    /* Pump Control Specialized Styles Matching Image 3 Reference */
+    .ctrl-hero-banner {
+        background: linear-gradient(135deg, rgba(14, 165, 233, 0.12) 0%, rgba(16, 185, 129, 0.09) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 20px;
+        padding: 24px;
+        margin-bottom: 22px;
+        backdrop-filter: blur(12px);
+    }
+    .ctrl-hero-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+    .ctrl-hero-title {
+        margin: 0 0 6px 0;
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.02em;
+    }
+    .ctrl-hero-sub {
+        margin: 0;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.86rem;
+        max-width: 720px;
+        line-height: 1.5;
+    }
+    .ctrl-pill-badges {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .ctrl-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 9999px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+    .ctrl-pill-cyan {
+        background: rgba(14, 165, 233, 0.15);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        color: #38bdf8;
+    }
+    .ctrl-pill-emerald {
+        background: rgba(16, 185, 129, 0.15);
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        color: #34d399;
+    }
+
+    /* Telemetry 4-Metric Strip */
+    .ctrl-telemetry-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+    @media (max-width: 900px) {
+        .ctrl-telemetry-row { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 500px) {
+        .ctrl-telemetry-row { grid-template-columns: 1fr; }
+    }
+    .ctrl-telemetry-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 18px;
+        padding: 16px 18px;
+        backdrop-filter: blur(12px);
+    }
+    .ctrl-telemetry-card small {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        /* AA on the dark slate card (~#091C35 composite): 11.2:1. */
+        color: #C3D3E6;
+        margin-bottom: 6px;
+    }
+    .ctrl-telemetry-card strong {
+        font-size: 1.55rem;
+        font-weight: 900;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.02em;
+    }
+    .ctrl-telemetry-card strong em {
+        font-size: 0.85rem;
+        font-weight: 600;
+        font-style: normal;
+        color: var(--text-secondary, #94a3b8);
+        margin-left: 4px;
+    }
+    .ctrl-telemetry-card span.status-indicator {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #34d399;
+        margin-top: 4px;
+    }
+
+    /* Two-Column Override Grid */
+    .ctrl-two-col-grid {
+        display: grid;
+        grid-template-columns: 1.15fr 1fr;
+        gap: 20px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 960px) {
+        .ctrl-two-col-grid { grid-template-columns: 1fr; }
+    }
+
+    .ctrl-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 24px;
+        backdrop-filter: blur(12px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .ctrl-card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .ctrl-card-head h3 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+        letter-spacing: -0.01em;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    /* Large Dual Action Buttons */
+    .ctrl-dual-buttons {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        margin-bottom: 16px;
+    }
+    .btn-actuate-large {
+        padding: 22px 18px;
+        border-radius: 16px;
+        font-size: 1.05rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        position: relative;
+        overflow: hidden;
+    }
+    .btn-actuate-start {
+        background: linear-gradient(145deg, rgba(16, 185, 129, 0.22) 0%, rgba(5, 150, 105, 0.35) 100%);
+        border: 2px solid rgba(52, 211, 153, 0.55);
+        color: #34d399;
+        box-shadow: 0 8px 24px -6px rgba(16, 185, 129, 0.35);
+    }
+    .btn-actuate-start:hover {
+        background: linear-gradient(145deg, rgba(16, 185, 129, 0.35) 0%, rgba(5, 150, 105, 0.5) 100%);
+        border-color: #34d399;
+        color: #fff;
+        transform: translateY(-2px);
+        box-shadow: 0 12px 28px -4px rgba(16, 185, 129, 0.5);
+    }
+    .btn-actuate-stop {
+        background: linear-gradient(145deg, rgba(239, 68, 68, 0.2) 0%, rgba(185, 28, 28, 0.32) 100%);
+        border: 2px solid rgba(248, 113, 113, 0.55);
+        color: #f87171;
+        box-shadow: 0 8px 24px -6px rgba(239, 68, 68, 0.35);
+    }
+    .btn-actuate-stop:hover {
+        background: linear-gradient(145deg, rgba(239, 68, 68, 0.32) 0%, rgba(185, 28, 28, 0.48) 100%);
+        border-color: #f87171;
+        color: #fff;
+        transform: translateY(-2px);
+        box-shadow: 0 12px 28px -4px rgba(239, 68, 68, 0.5);
+    }
+    .btn-actuate-kill {
+        width: 100%;
+        padding: 12px;
+        border-radius: 12px;
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px dashed rgba(248, 113, 113, 0.4);
+        color: #fca5a5;
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        margin-bottom: 20px;
+    }
+    .btn-actuate-kill:hover {
+        background: rgba(239, 68, 68, 0.25);
+        border-color: #f87171;
+        color: #fff;
+    }
+    /* Issue 3 (17 Nov): disabled buttons must look disabled even before
+       JS runs — the buttons carry the disabled attribute in the HTML and
+       control.js only enables them when live telemetry resumes. */
+    .btn-actuate-large:disabled, .btn-actuate-kill:disabled {
+        /* Clearly disabled but READABLE: the old opacity 0.45 made the
+           labels pale-on-pale in both themes. Explicit muted colours
+           instead — slate text on a flat slate fill, visible border,
+           no glow/transform. Contrast ~7:1 light, ~9:1 dark. */
+        opacity: 1;
+        cursor: not-allowed;
+        transform: none !important;
+        box-shadow: none;
+        /* Dark theme: muted slate text (not bright near-white, which
+           read as enabled) on a flat fill — clearly disabled, still
+           readable (~5.5:1 on the card). */
+        background: rgba(100, 116, 139, 0.12);
+        border: 2px solid rgba(100, 116, 139, 0.45);
+        color: #94a3b8;
+    }
+    .btn-actuate-kill:disabled { border-style: dashed; }
+    [data-theme="light"] .btn-actuate-large:disabled,
+    [data-theme="light"] .btn-actuate-kill:disabled {
+        background: #e2e8f0;
+        border-color: #94a3b8;
+        color: #334155;
+    }
+    .btn-actuate-large:disabled:hover, .btn-actuate-kill:disabled:hover {
+        transform: none;
+    }
+    /* Last-reading age banner (Issue 3): always visible, text set live by
+       control.js from the reading timestamp — never a hardcoded age. */
+    .ctrl-last-reading {
+        /* Full width like the hero/telemetry/cards around it:
+           design-system.css caps prose at p { max-width: 75ch }, which
+           left this banner ~half-width. It is a banner, not prose. */
+        width: 100%;
+        max-width: none;
+        box-sizing: border-box;
+        margin: 0 0 22px 0;
+        padding: 10px 14px;
+        border-radius: 12px;
+        font-size: 0.82rem;
+        line-height: 1.5;
+        background: rgba(56, 189, 248, 0.08);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        color: var(--text-secondary, #94a3b8);
+    }
+    .ctrl-last-reading.is-stale {
+        background: rgba(245, 158, 11, 0.10);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fbbf24;
+        font-weight: 600;
+    }
+    [data-theme="light"] .ctrl-last-reading.is-stale { color: #92400e !important; }
+
+    /* Hardware Specifications Box */
+    .ctrl-hw-spec-box {
+        background: rgba(15, 23, 42, 0.6);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        padding: 16px;
+    }
+    .ctrl-hw-spec-head {
+        font-size: 0.74rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #38bdf8;
+        margin-bottom: 12px;
+        display: flex;
+        justify-content: space-between;
+    }
+    .ctrl-hw-spec-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        font-size: 0.76rem;
+    }
+    .ctrl-hw-spec-item strong {
+        display: block;
+        color: var(--text-primary, #fff);
+        font-family: 'JetBrains Mono', monospace;
+    }
+    .ctrl-hw-spec-item small {
+        color: #C3D3E6; /* 11.5:1 on the inner dark box */
+    }
+
+    /* Cutoff Meter Bar */
+    .cutoff-meter-group {
+        margin-bottom: 18px;
+    }
+    .cutoff-meter-head {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.78rem;
+        font-weight: 700;
+        margin-bottom: 6px;
+        color: var(--text-primary, #fff);
+    }
+    .cutoff-meter-head span.val {
+        font-family: 'JetBrains Mono', monospace;
+        color: #38bdf8;
+    }
+    .cutoff-track {
+        height: 10px;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 9999px;
+        position: relative;
+        overflow: hidden;
+    }
+    .cutoff-fill-dry {
+        height: 100%;
+        width: 15%;
+        background: #f87171;
+        border-radius: 9999px;
+    }
+    .cutoff-fill-over {
+        height: 100%;
+        width: 90%;
+        background: linear-gradient(90deg, #38bdf8 0%, #34d399 70%, #f59e0b 90%, #ef4444 100%);
+        border-radius: 9999px;
+    }
+
+    /* Live State Capsule */
+    .live-relay-capsule {
+        padding: 16px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.6);
+        border: 1px solid rgba(56, 189, 248, 0.2);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 18px;
+    }
+    .live-relay-status {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .relay-status-orb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #64748b;
+        box-shadow: 0 0 0 4px rgba(100, 116, 139, 0.2);
+        transition: all 0.3s ease;
+    }
+    .relay-status-orb.is-on {
+        background: #34d399;
+        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.3), 0 0 16px rgba(52, 211, 153, 0.8);
+    }
+    .live-relay-meta strong {
+        display: block;
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .live-relay-meta small {
+        color: #C3D3E6; /* 11.5:1 on the inner dark box */
+        font-size: 0.74rem;
+    }
+
+    /* Command History Log Table */
+    .ctrl-table-card {
+        background: rgba(11, 37, 69, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 20px;
+        padding: 24px;
+        backdrop-filter: blur(12px);
+    }
+    .ctrl-table-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+    }
+    .ctrl-table-head h3 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--text-primary, #fff);
+    }
+    .ctrl-table-head small {
+        font-family: 'JetBrains Mono', monospace;
+        color: #38bdf8;
+        font-size: 0.74rem;
+    }
+    .ctrl-table-wrap {
+        overflow-x: auto;
+    }
+    .ctrl-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.82rem;
+        text-align: left;
+    }
+    .ctrl-table th {
+        padding: 12px 14px;
+        color: var(--text-secondary, #94a3b8);
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        font-size: 0.72rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .ctrl-table td {
+        padding: 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        color: var(--text-primary, #fff);
+    }
+    .ctrl-table tr:hover td {
+        background: rgba(255, 255, 255, 0.02);
+    }
+    .badge-cmd-start {
+        background: rgba(16, 185, 129, 0.18);
+        border: 1px solid rgba(52, 211, 153, 0.4);
+        color: #34d399;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-weight: 700;
+        font-size: 0.74rem;
+    }
+    .badge-cmd-stop {
+        background: rgba(239, 68, 68, 0.18);
+        border: 1px solid rgba(248, 113, 113, 0.4);
+        color: #f87171;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-weight: 700;
+        font-size: 0.74rem;
+    }
+    .badge-cmd-exec {
+        background: rgba(14, 165, 233, 0.15);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        color: #38bdf8;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-weight: 700;
+        font-size: 0.72rem;
+        display: inline-flex;
+        align-items: center;
+    }
+    /* Light Mode Overrides for Pump Control.
+       NOTE: the closing brace above was missing, so every light-theme
+       rule below was nested inside .badge-cmd-exec and never matched —
+       in light theme the telemetry/status cards stayed dark slate while
+       their small labels took the light-theme text colour (#334155 on
+       ~#5D6F85 = 2.0:1). Restoring the brace reactivates them all. */
+    [data-theme="light"] .badge-cmd-start { color: #059669 !important; background: rgba(16, 185, 129, 0.12) !important; }
+    [data-theme="light"] .badge-cmd-stop { color: #DC2626 !important; background: rgba(239, 68, 68, 0.10) !important; }
+    [data-theme="light"] .badge-cmd-exec { color: #0284C7 !important; background: rgba(14, 165, 233, 0.10) !important; }
+    /* Defect 21: audit IDs were inline cyan (#38bdf8) on dark slate — low
+       contrast in light mode. Class-based so the theme can override it. */
+    .cmd-id {
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 700;
+        color: #38bdf8;
+    }
+    [data-theme="light"] .cmd-id { color: #0369a1 !important; }
+    [data-theme="light"] .ctrl-table-head small { color: #0284C7 !important; }
+    [data-theme="light"] .ctrl-hero-banner {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .ctrl-hero-title {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .ctrl-hero-sub {
+        color: #475569 !important;
+    }
+    [data-theme="light"] .ctrl-telemetry-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+    }
+    [data-theme="light"] .ctrl-telemetry-card small {
+        color: #475569 !important; /* 7.6:1 on white, 7.2:1 on #F8FAFC */
+    }
+    [data-theme="light"] .ctrl-telemetry-card strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .ctrl-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .ctrl-card-head {
+        border-bottom-color: var(--text-primary) !important;
+    }
+    [data-theme="light"] .ctrl-card-head h3 {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .ctrl-hw-spec-box {
+        background: #F8FAFC !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    [data-theme="light"] .ctrl-hw-spec-item strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .ctrl-hw-spec-item small {
+        color: #475569 !important; /* 7.6:1 on white, 7.2:1 on #F8FAFC */
+    }
+    [data-theme="light"] .live-relay-capsule {
+        background: #F8FAFC !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    [data-theme="light"] .live-relay-meta strong {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .live-relay-meta small {
+        color: #475569 !important; /* 7.6:1 on white, 7.2:1 on #F8FAFC */
+    }
+    [data-theme="light"] .cutoff-track {
+        background: #E2E8F0 !important;
+    }
+    [data-theme="light"] .cutoff-meter-head {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .ctrl-table-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+    }
+    [data-theme="light"] .ctrl-table-head h3 {
+        color: #0F172A !important;
+    }
+    [data-theme="light"] .ctrl-table th {
+        color: #475569 !important;
+        border-bottom-color: var(--text-primary) !important;
+    }
+    [data-theme="light"] .ctrl-table td {
+        color: #0F172A !important;
+        border-bottom-color: var(--text-primary) !important;
+    }
+    /* Status labels on the telemetry cards: control.js paints state
+       colours inline (#fbbf24 stale / #34d399 ok / #f87171 high /
+       #38bdf8 fill), which pass on the dark card but fail AA on the
+       light-theme white card (1.7–2.8:1). Deepen each in light theme,
+       keeping its hue. JS-set inline colours serialise in the style
+       attribute as rgb(), so match that form (the hex form in
+       ui-polish.css only matches colours written in the HTML). */
+    [data-theme="light"] .ctrl-telemetry-card .status-indicator[style*="rgb(251, 191, 36)"] { color: #92400E !important; } /* stale amber: 7.1:1 on white */
+    [data-theme="light"] .ctrl-telemetry-card .status-indicator[style*="rgb(52, 211, 153)"] { color: #047857 !important; } /* ok green: 5.5:1 */
+    [data-theme="light"] .ctrl-telemetry-card .status-indicator[style*="rgb(248, 113, 113)"] { color: #B91C1C !important; } /* high red: 6.5:1 */
+    [data-theme="light"] .ctrl-telemetry-card .status-indicator[style*="rgb(56, 189, 248)"] { color: #0369A1 !important; } /* fill cyan: 5.9:1 */
+    [data-theme="light"] .ctrl-telemetry-card .status-indicator[style*="--neutral"] { color: #475569 !important; } /* unknown: 7.6:1 */
+
+    /* Perfection pass 2026-12-11 (portal worker): AA light-theme variants
+       for JS-painted status colours (inline colours serialise as rgb()),
+       44px targets, visible focus, reduced motion. Ratios on white:
+       amber #92400e 7.09, red #b91c1c 6.47, green #047857 5.48,
+       sky #0369a1 5.93, cyan #0e7490 5.36, neutral #475569 7.58. */
+    [data-theme="light"] [style*="rgb(251, 191, 36)"] { color: #92400e !important; }
+    [data-theme="light"] [style*="rgb(248, 113, 113)"] { color: #b91c1c !important; }
+    [data-theme="light"] [style*="rgb(52, 211, 153)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(56, 189, 248)"] { color: #0369a1 !important; }
+    [data-theme="light"] [style*="rgb(34, 211, 238)"] { color: #0e7490 !important; }
+    [data-theme="light"] [style*="rgb(148, 163, 184)"] { color: #475569 !important; }
+    [data-theme="light"] [style*="rgb(16, 185, 129)"] { color: #047857 !important; }
+    [data-theme="light"] [style*="rgb(239, 68, 68)"] { color: #b91c1c !important; }
+    button, [role="button"], a.btn, input, select { min-height: 44px; }
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    select:focus-visible, [tabindex]:focus-visible {
+        outline: 3px solid #38bdf8; outline-offset: 2px;
+    }
+    [data-theme="light"] button:focus-visible, [data-theme="light"] a:focus-visible,
+    [data-theme="light"] input:focus-visible, [data-theme="light"] select:focus-visible,
+    [data-theme="light"] [tabindex]:focus-visible { outline-color: #0369a1; }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+    @media (max-width: 480px) { .chart-container { height: 220px !important; } }
+
+
+    /* Amber manual-timer label + offline/live note headings in light theme */
+    [data-theme="light"] #manualTimer span { color: #92400e !important; }
+    [data-theme="light"] #ctrlOfflineNote strong { color: #b91c1c !important; }
+    [data-theme="light"] #ctrlLiveNote strong { color: #047857 !important; }
+    [data-theme="light"] .ctrl-pill-cyan { color: #0369a1 !important; }
+    [data-theme="light"] .ctrl-pill-emerald { color: #047857 !important; }
+    [data-theme="light"] .ctrl-hw-spec-head { color: #0369a1 !important; }
+    .ctrl-action-notice { margin-top:14px; padding:12px; border-radius:12px;
+        font-size:.85rem; line-height:1.5; display:none; }
+    .ctrl-action-notice.is-error { display:block; background:rgba(248,113,113,.10);
+        border:1px solid rgba(248,113,113,.4); color:#fca5a5; }
+    .ctrl-action-notice.is-ok { display:block; background:rgba(52,211,153,.10);
+        border:1px solid rgba(52,211,153,.4); color:#6ee7b7; }
+    [data-theme="light"] .ctrl-action-notice.is-error { color:#991b1b; }
+    [data-theme="light"] .ctrl-action-notice.is-ok { color:#065f46; }
+    @media (max-width: 480px) {
+        .ctrl-dual-buttons { grid-template-columns: 1fr; }
+        .ctrl-hero-banner, .ctrl-card { padding: 18px; }
+        .live-relay-capsule { flex-wrap: wrap; gap: 8px; }
+    }
+
+
+    /* Pump command confirmation (17 Dec): native dialog, theme-aware */
+    .pump-confirm{border:1px solid var(--border-color,rgba(148,163,184,.35));border-radius:18px;padding:0;max-width:min(440px,92vw);background:var(--card-bg,#0f172a);color:var(--text-primary,#f8fafc);box-shadow:0 24px 60px rgba(0,0,0,.45)}
+    .pump-confirm::backdrop{background:rgba(2,6,23,.62);backdrop-filter:blur(3px)}
+    [data-theme="light"] .pump-confirm{background:#ffffff;color:#0f172a}
+    .pump-confirm-body{padding:24px}
+    .pump-confirm h3{margin:0 0 10px;font-size:1.15rem}
+    .pump-confirm p{margin:0 0 12px;line-height:1.55;color:var(--text-secondary,#94a3b8);font-size:.92rem}
+    [data-theme="light"] .pump-confirm p{color:#475569}
+    .pump-confirm-facts{margin:0 0 18px;padding:12px 14px;border-radius:12px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.25);font-size:.88rem;line-height:1.6}
+    .pump-confirm-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+    .pump-confirm button{border-radius:12px;padding:11px 18px;font-weight:800;cursor:pointer;border:1px solid transparent}
+    .pump-confirm-cancel{background:transparent;color:inherit;border-color:var(--border-color,rgba(148,163,184,.45))}
+    .pump-confirm-go{background:#0284c7;color:#fff}
+    .pump-confirm-go.is-stop{background:#dc2626}
+    .pump-confirm button:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="control-page">
+    {% include 'components/portal_nav.html' %}
+
+    <!-- Hero Header Banner Matching Image 3 Reference -->
+    <section class="ctrl-hero-banner" aria-label="Pump Relay Center Header">
+        <div class="ctrl-hero-row">
+            <div>
+                <h2 class="ctrl-hero-title">Pump Control &amp; Safety</h2>
+                <p class="ctrl-hero-sub">Automatic dry-run and overflow protection, with manual control interlocked while the sensor is offline.</p>
+            </div>
+            <div class="ctrl-pill-badges">
+                <span class="ctrl-pill ctrl-pill-cyan">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 11.5 11 13.5 15 9.5"></polyline></svg>
+                    Safety interlock fitted
+                </span>
+                <span class="ctrl-pill ctrl-pill-emerald">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    Protected circuit
+                </span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Last-reading age (Issue 3, 17 Nov): always visible. control.js
+         fills it from the reading timestamp (date + live-computed age);
+         stale readings are labelled stale here, never shown as current. -->
+    <p id="ctrlLastReading" role="status" class="ctrl-last-reading">Last reading: checking sensor…</p>
+
+    <!-- Telemetry Strip (JSN-SR04T, TDS, Turbidity, Temp) -->
+    <section class="ctrl-telemetry-row" aria-label="Last known sensor telemetry">
+        <article class="ctrl-telemetry-card">
+            <small>Water Level</small>
+            <strong><span id="controlLevel">—</span><em>%</em></strong>
+            <span class="status-indicator" id="ctrlLevelState">&bull; —</span>
+        </article>
+        <article class="ctrl-telemetry-card">
+            <small>Dissolved Solids (TDS)</small>
+            <strong><span id="controlTds">—</span><em>ppm</em></strong>
+            <span class="status-indicator" id="ctrlTdsState">&bull; —</span>
+        </article>
+        <article class="ctrl-telemetry-card">
+            <small>Water Cloudiness</small>
+            <strong><span id="controlTurbidity">—</span><em>NTU</em></strong>
+            <span class="status-indicator" id="ctrlTurbState">&bull; —</span>
+        </article>
+        <article class="ctrl-telemetry-card">
+            <small>Water Temperature</small>
+            <strong><span id="controlTemp">—</span><em>°C</em></strong>
+            <span class="status-indicator" id="ctrlTempState">&bull; —</span>
+        </article>
+    </section>
+
+    <!-- Two-Column Operations Layout -->
+    <div class="ctrl-two-col-grid">
+        <!-- Column 1: Manual Control -->
+        <section class="ctrl-card" aria-label="Manual Control">
+            <div>
+                <div class="ctrl-card-head">
+                    <h3>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>
+                        </svg>
+                        Manual Control
+                    </h3>
+                    <label class="toggle" style="display: inline-flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 0.74rem; font-weight: 800; color: #38bdf8;" id="modeLabelText">AUTO (local reminder)</span>
+                        <input type="checkbox" id="autoControlToggle" checked aria-label="Automatic pump control" aria-describedby="ctrlOfflineNote">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <!-- Dual Action Buttons -->
+                <div class="ctrl-dual-buttons">
+                    <button type="button" class="btn-actuate-large btn-actuate-start" id="startPumpBtn" aria-label="Start water pump" disabled aria-describedby="ctrlOfflineNote">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                        <span>START PUMP</span>
+                        <small style="font-size: 0.78rem; opacity: 0.9; font-weight: 600;">Turn pump on</small>
+                    </button>
+
+                    <button type="button" class="btn-actuate-large btn-actuate-stop" id="primaryControlBtn" aria-label="Stop water pump" aria-describedby="ctrlOfflineNote">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <rect x="6" y="6" width="12" height="12"></rect>
+                        </svg>
+                        <span id="btnText">STOP PUMP</span>
+                        <small style="font-size: 0.78rem; opacity: 0.9; font-weight: 600;">Turn pump off</small>
+                    </button>
+                </div>
+
+                <!-- Emergency Kill Switch -->
+                <button type="button" class="btn-actuate-kill" id="emergencyStop" aria-label="Emergency stop — turn the pump off immediately" aria-describedby="ctrlOfflineNote">
+                    &#9888; EMERGENCY STOP
+                </button>
+
+                <!-- Issue 3 (17 Nov): the ONE manual-control rule, stated
+                     once, in this note only. Offline: sensor offline means
+                     manual control is disabled and no command is queued.
+                     Live: the rule text swaps to #ctrlLiveNote below.
+                     The offline note is visible by default (fail-closed):
+                     the buttons above carry the disabled attribute in the
+                     HTML, so the reason is on screen before any JS runs.
+                     control.js hides this note and enables the buttons
+                     only when live telemetry resumes. No other sentence
+                     on this page may state the manual-control rule. -->
+                <div id="ctrlOfflineNote" role="status" style="margin-top:14px; padding:12px; background:rgba(248,113,113,.08); border:1px solid rgba(248,113,113,.35); border-radius:12px; font-size:.82rem; line-height:1.5;">
+                    <strong style="color:#f87171;">Sensor offline or stale — START is disabled.</strong><br>
+                    <span style="color:var(--text-secondary,#94a3b8);">STOP and Emergency Stop stay available: OFF is never rejected. START returns automatically when live telemetry resumes.</span>
+                </div>
+                
+                <dialog id="pumpConfirmDialog" class="pump-confirm" aria-labelledby="pumpConfirmTitle" aria-describedby="pumpConfirmText pumpConfirmFacts">
+                    <div class="pump-confirm-body">
+                        <h3 id="pumpConfirmTitle">Confirm pump command</h3>
+                        <p id="pumpConfirmText"></p>
+                        <div class="pump-confirm-facts" id="pumpConfirmFacts"></div>
+                        <div class="pump-confirm-actions">
+                            <button type="button" class="pump-confirm-cancel" id="pumpConfirmCancel" autofocus>Cancel</button>
+                            <button type="button" class="pump-confirm-go" id="pumpConfirmGo">Confirm</button>
+                        </div>
+                    </div>
+                </dialog>
+                <div id="ctrlActionNotice" class="ctrl-action-notice" role="status" aria-live="polite"></div>
+                <div id="ctrlLiveNote" role="status" style="display:none; margin-top:14px; padding:12px; background:rgba(16,185,129,.08); border:1px solid rgba(52,211,153,.35); border-radius:12px; font-size:.82rem; line-height:1.5;">
+                    <strong style="color:#34d399;">Sensor live — manual pump control is available.</strong><br>
+                    <span style="color:var(--text-secondary,#94a3b8);">A command is dispatched to the ESP32; dispatch does not confirm the relay moved.</span>
+                </div>
+            </div>
+
+            <!-- Hardware Relay Interface Specifications Box -->
+            <div class="ctrl-hw-spec-box">
+                <div class="ctrl-hw-spec-head">
+                    <span>Pump switch hardware</span>
+                    <span>ESP32 Node 01</span>
+                </div>
+                <div class="ctrl-hw-spec-list">
+                    <div class="ctrl-hw-spec-item">
+                        <strong>GPIO 26</strong>
+                        <small>Active LOW Logic</small>
+                    </div>
+                    <div class="ctrl-hw-spec-item">
+                        <strong>PC817 Optocoupler</strong>
+                        <small>5,000V RMS Isolation</small>
+                    </div>
+                    <div class="ctrl-hw-spec-item">
+                        <strong>10A @ 250V AC</strong>
+                        <small>Songle SRD-05VDC-SL-C</small>
+                    </div>
+                    <div class="ctrl-hw-spec-item">
+                        <strong>1N4007 Diode</strong>
+                        <small>Flyback Snubber Fitted</small>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Column 2: Safety Limits & Hardware Interlocks -->
+        <section class="ctrl-card" aria-label="Safety Limits and Interlocks">
+            <div>
+                <div class="ctrl-card-head">
+                    <h3>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        </svg>
+                        Safety Limits
+                    </h3>
+                    <span id="ctrlSafetyBadge" style="font-size: 0.72rem; font-weight: 800; color: var(--neutral, #94a3b8); background: rgba(148, 163, 184, 0.15); border: 1px solid rgba(148, 163, 184, 0.35); padding: 3px 8px; border-radius: 6px;">Safety: —</span>
+                </div>
+
+                <!-- Live Relay Latch Indicator -->
+                <div class="live-relay-capsule">
+                    <div class="live-relay-status">
+                        <span class="relay-status-orb" id="relayStatusOrb"></span>
+                        <!-- Issue 13 (Dec 3): the pre-JS paint must not assert
+                             the pump is OFF — before the first fetch the state
+                             is unknown, and a stale OFF next to a "Last: START"
+                             is the exact contradiction the Dec 3 audit found.
+                             JS sets ON / OFF / UNKNOWN / WAITING once it knows. -->
+                        <div class="live-relay-meta">
+                            <strong id="statusTitle">—</strong>
+                            <small id="statusSubtitle">Pump state unknown — loading…</small>
+                        </div>
+                    </div>
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; color: var(--text-muted);" id="ctrlLastCmd">Last action: loading…</span>
+                </div>
+
+                <!-- Cutoff 1: Dry-Run -->
+                <div class="cutoff-meter-group">
+                    <div class="cutoff-meter-head">
+                        <span>Low-Water Cutoff</span>
+                        <span class="val">&lt; 20% — stops pump</span>
+                    </div>
+                    <div class="cutoff-track">
+                        <div class="cutoff-fill-dry"></div>
+                    </div>
+                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.78rem; margin-top: 4px; display: block;">Stops the pump before it runs dry and gets damaged.</small>
+                </div>
+
+                <!-- Cutoff 2: Overflow Cutoff -->
+                <div class="cutoff-meter-group">
+                    <div class="cutoff-meter-head">
+                        <span>Tank-Full Cutoff</span>
+                        <span class="val">&ge; 85% — stops pump</span>
+                    </div>
+                    <div class="cutoff-track">
+                        <div class="cutoff-fill-over"></div>
+                    </div>
+                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.78rem; margin-top: 4px; display: block;">Pump stops by itself when the tank is full.</small>
+                </div>
+
+                <!-- Cutoff 3: Quality & Thermal Interlock -->
+                <div class="cutoff-meter-group" style="margin-bottom: 0;">
+                    <div class="cutoff-meter-head">
+                        <span>Water Safety Check</span>
+                        <span class="val" id="ctrlSafetyCheck" style="color: var(--neutral, #94a3b8);">—</span>
+                    </div>
+                    <!-- Issue 3 (17 Nov): never a bare CHECK REQUIRED — this
+                         line always says what would clear it. control.js
+                         updates it for the live / breach / stale cases. -->
+                    <p id="ctrlSafetyNext" style="color: var(--text-secondary, #94a3b8); font-size: 0.76rem; line-height: 1.5; margin: 8px 0 0 0;">Safety cannot be verified until the sensor sends a fresh reading. It clears when a fresh reading has TDS &le; 450 ppm and turbidity &lt; 5 NTU.</p>
+                </div>
+            </div>
+
+            <!-- Manual Override Timeout Indicator -->
+            <div id="manualTimer" style="margin-top: 14px; padding: 12px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 12px; display: none;">
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem;">
+                    <span style="color: #fbbf24; font-weight: 700;">Manual reminder ends after (local timer only — backend mode is fixed AUTO interlock):</span>
+                    <strong style="font-family: 'JetBrains Mono', monospace; color: var(--text-primary);" id="timerValue">30:00</strong>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Bottom Panel: Recent Pump Commands -->
+    <section class="ctrl-table-card" aria-label="Pump Commands Table Audit Log">
+        <div class="ctrl-table-head">
+            <div>
+                <h3>Recent Pump Commands</h3>
+                <small>Pump on/off actions from the app and automatic safety stops, newest first.</small>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshCommands" style="padding: 8px 14px; font-size: 0.8rem;">
+                &#8635; Refresh
+            </button>
+        </div>
+        <div class="ctrl-table-wrap">
+            <table class="ctrl-table" id="commandTable">
+                <thead>
+                    <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">Timestamp</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody id="commandTableBody">
+                    <tr><td colspan="4">Loading command history…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/control.js') }}"></script>
+{% endblock %}

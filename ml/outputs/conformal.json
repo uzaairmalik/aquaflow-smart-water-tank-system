@@ -1,0 +1,22 @@
+{
+  "30": {
+    "method": "split-conformal absolute-residual (NOT round-4 CQR)",
+    "model": "histgb",
+    "target_coverage": 0.9,
+    "half_width_level_points": 36.02034,
+    "mean_width_level_points": 72.04068,
+    "test_coverage_measured": 0.97093,
+    "n_val": 422,
+    "n_test": 344
+  },
+  "60": {
+    "method": "split-conformal absolute-residual (NOT round-4 CQR)",
+    "model": "rf",
+    "target_coverage": 0.9,
+    "half_width_level_points": 41.02495,
+    "mean_width_level_points": 82.049899,
+    "test_coverage_measured": 0.985915,
+    "n_val": 392,
+    "n_test": 284
+  }
+}
