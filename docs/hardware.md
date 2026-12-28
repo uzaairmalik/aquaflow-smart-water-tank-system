@@ -1,7 +1,7 @@
 # Hardware
 
-Owner: Usman Ali Khan (SP23-BCS-064). Firmware: `USMAN/AquaFlow-ESP32.ino`
-(see `USMAN/README.md` for wiring table and flashing steps).
+Owner: Usman Ali Khan (SP23-BCS-064). Firmware: `iot/AquaFlow-ESP32.ino`
+(see `iot/README.md` for wiring table and flashing steps).
 
 ## Components
 

@@ -19,7 +19,7 @@ Supervisor: Ayesha Irshad.
       on the final thesis text.
 - [ ] This repository made **public** on GitHub and its link pasted
       into the portal. Complete code and documentation are included:
-      `backend/`, `web/`, `USMAN/` (firmware), `ml/`, `docs/`,
+      `backend/`, `web/`, `iot/` (firmware), `ml/`, `docs/`,
       `mobile/` (application notes).
 - [ ] Executable provided: release **v1.0.0** with the mobile APK
       attached and its SHA-256 checksum recorded in the release

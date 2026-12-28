@@ -64,14 +64,14 @@ backend `ack_status` field.
 
 1. Install the Arduino IDE with the ESP32 board core and the
    ArduinoJson, OneWire, and DallasTemperature libraries.
-2. Open `USMAN/AquaFlow-ESP32.ino`.
+2. Open `iot/AquaFlow-ESP32.ino`.
 3. In your local copy only, replace the three `REPLACE_ME`
    placeholders (`WIFI_SSID`, `WIFI_PASSWORD`, `DEVICE_KEY`); the
    device key must match the backend `DEVICE_API_KEY`. Never commit
    real values.
 4. Check `SENSOR_URL` and `COMMAND_URL` point at your backend.
 5. Wire the hardware as listed in
-   [../USMAN/README.md](../USMAN/README.md)
+   [../iot/README.md](../iot/README.md)
    (relay on GPIO 32, active-LOW) and re-measure the tank calibration
    constants for your tank.
 6. Upload the sketch and watch the serial monitor at 115200 baud.

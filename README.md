@@ -28,7 +28,7 @@ aquaflow-final-repo/
 │                     relay acknowledgement status, alerts, storage
 ├── web/              Flask web dashboard: live level and quality,
 │                     pump control, alerts, history, predictions
-├── USMAN/   ESP32 sketch: sensors, relay, command polling,
+├── iot/              ESP32 sketch: sensors, relay, command polling,
 │                     acknowledgement reporting (credentials are
 │                     placeholders — set your own locally)
 ├── ml/               Forecasting and anomaly-scoring notebook,
@@ -61,7 +61,7 @@ Each component has its own README with full instructions. In short:
 2. **Web** — copy `web/.env.example` to `.env`, point `BACKEND_URL`
    at the backend, `pip install -r requirements.txt`, then
    `python app.py`.
-3. **Firmware** — open `USMAN/AquaFlow-ESP32.ino` in the
+3. **Firmware** — open `iot/AquaFlow-ESP32.ino` in the
    Arduino IDE, replace the `REPLACE_ME` placeholders with your own
    Wi-Fi and device-key values in your local copy only, and flash.
 4. **ML** — open `ml/AquaFlow_ML.ipynb` in Jupyter or Google Colab

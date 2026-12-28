@@ -18,7 +18,7 @@ The system follows a four-tier design (see
    backend over HTTPS. It posts telemetry every 15 seconds, polls for
    pump commands every 15 seconds, and reports a relay acknowledgement
    after executing a command. See
-   [../USMAN/README.md](../USMAN/README.md).
+   [../iot/README.md](../iot/README.md).
 2. **Backend tier — Flask API.** A Python Flask service receives sensor
    readings, stores them, applies pump safety rules, manages alerts,
    serves history and predictions, and dispatches Firebase Cloud

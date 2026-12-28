@@ -38,7 +38,7 @@ Telemetry body sent by the firmware:
 `pump` is `1` when the pump is on and `0` when off. Note: in the
 current firmware `turbidity_v` carries a simulated dummy value, and an
 invalid level reading is sent as `level_pct: 0.0` (see
-[../USMAN/README.md](../USMAN/README.md)).
+[../iot/README.md](../iot/README.md)).
 
 ## Readings and dashboard
 
