@@ -31,15 +31,17 @@ aquaflow-final-repo/
 ├── iot/              ESP32 sketch: sensors, relay, command polling,
 │                     acknowledgement reporting (credentials are
 │                     placeholders — set your own locally)
+├── mobile/           Flutter application: live readings, pump
+│                     control, alerts, history, notifications
 ├── ml/               Forecasting and anomaly-scoring notebook,
 │                     training script, dataset, and results
 └── docs/             Architecture, API reference, setup guide,
                       testing summary, and diagrams
 ```
 
-The Flutter mobile application is maintained by Syed Faraz Ahmad Shah
-in its own repository; its release APK is distributed as a GitHub
-Release executable. It is not duplicated here.
+The Flutter mobile application by Syed Faraz Ahmad Shah is included
+under `mobile/`; its signed release APK is distributed as a GitHub
+Release executable.
 
 ## How the system fits together
 

@@ -20,7 +20,7 @@ Supervisor: Ayesha Irshad.
 - [ ] This repository made **public** on GitHub and its link pasted
       into the portal. Complete code and documentation are included:
       `backend/`, `web/`, `iot/` (firmware), `ml/`, `docs/`,
-      `mobile/` (application notes).
+      `mobile/` (Flutter application source).
 - [ ] Executable provided: release **v1.0.0** with the mobile APK
       attached and its SHA-256 checksum recorded in the release
       notes. (APK is built from the Flutter application source
@@ -50,8 +50,9 @@ Supervisor: Ayesha Irshad.
 - [ ] Backend `lstm_predictor.py` and model files are not in this
       repository; the backend imports them. Supply them (sanitized)
       or guard the import before release.
-- [ ] Flutter application source and signed APK to be supplied by
-      Syed Faraz Ahmad Shah, with hardcoded credentials removed.
+- [x] Flutter application source included under `mobile/`
+      (credentials supplied at build time, none hardcoded).
+- [ ] Signed APK for Release v1.0.0, built from `mobile/` source.
 - [ ] Firmware acknowledgement flash + OFF-first hardware test.
 - [ ] Final logged-out check of the public repository link before
       pasting it into the portal.
