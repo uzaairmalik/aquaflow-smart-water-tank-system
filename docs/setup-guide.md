@@ -51,10 +51,13 @@ open.
 ```bash
 cd mobile
 flutter pub get
-flutter run
+flutter run \
+  --dart-define=AQUAFLOW_API_BASE_URL=https://your-backend.example.com/api \
+  --dart-define=AQUAFLOW_API_KEY=<your-api-key>
 ```
 
-Point the app at your backend base URL in its configuration. The app
+Supply your backend base URL and API key at build time as shown
+above (see `mobile/README.md`); no credentials are committed. The app
 registers its Firebase Cloud Messaging token with
 `POST /api/fcm-token`. In v2.0.3, pump confirmation is shown as
 confirmed only when the backend reports a relay acknowledgement

@@ -16,13 +16,14 @@ cp .env.example .env   # then fill in your own values
 python app.py          # or: gunicorn app:app
 ```
 
-Known gap in this snapshot: `app.py` imports `lstm_predictor`
-(`from lstm_predictor import LSTMPredictor`) and loads model files from a
-`models/` directory (`lr_model_hw.pkl`, `iso_model_hw.pkl`,
-`scaler_hw.pkl`). Neither the module nor the model files are in this
-snapshot, so the backend will not start until they are supplied from the ML
-section of the project. The scikit-learn pickle loading itself is guarded
-and degrades gracefully; the `lstm_predictor` import is not.
+Known gap in this snapshot: the `lstm_predictor` module and the model
+files it loads from a `models/` directory (`lr_model_hw.pkl`,
+`iso_model_hw.pkl`, `scaler_hw.pkl`) are not in this snapshot. Both the
+import and the scikit-learn pickle loading are guarded, so the backend
+starts and serves readings, commands, and alerts without them; ML
+prediction endpoints report the models as offline (`ml_online: false`)
+until the module and model files are supplied from the ML section of
+the project.
 
 ## Environment variables
 

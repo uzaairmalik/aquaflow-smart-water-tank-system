@@ -494,8 +494,26 @@ def load_models():
 
 lr_model, iso_model, scaler = load_models()
 
-from lstm_predictor import LSTMPredictor
-lstm_predictor = LSTMPredictor(MODELS_DIR)
+try:
+    from lstm_predictor import LSTMPredictor
+    lstm_predictor = LSTMPredictor(MODELS_DIR)
+except Exception as e:
+    # The LSTM module and model files are not part of this repository
+    # snapshot. Degrade gracefully: forecasting falls back to the
+    # baseline paths and ml_online reports False until they are supplied.
+    logger.warning(f"LSTM predictor unavailable, continuing without it: {e}")
+
+    class _UnavailableLSTMPredictor:
+        is_loaded = False
+        metrics = {}
+
+        def predict_next(self, *args, **kwargs):
+            return None
+
+        def forecast_horizon(self, *args, **kwargs):
+            return None
+
+    lstm_predictor = _UnavailableLSTMPredictor()
 
 
 # ── MySQL Pool ────────────────────────────────────────────────

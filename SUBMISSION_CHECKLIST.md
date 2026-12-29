@@ -21,7 +21,7 @@ Supervisor: Ayesha Irshad.
       into the portal. Complete code and documentation are included:
       `backend/`, `web/`, `iot/` (firmware), `ml/`, `docs/`,
       `mobile/` (Flutter application source).
-- [x] Executable provided: signed mobile APKs (v2.0.3) in
+- [x] Executable provided: release mobile APKs (v2.0.3) in
       `executables/`, with SHA-256 checksums in
       `executables/SHA256SUMS.txt`. (APK is built from the Flutter
       application source maintained by Syed Faraz Ahmad Shah; see
@@ -46,14 +46,15 @@ Supervisor: Ayesha Irshad.
       delivery not claimed; live forecast is damped persistence;
       LSTM evaluated offline and not deployed.
 
-## Known gaps to close before publishing
+## Known gaps still open
 
 - [ ] Backend `lstm_predictor.py` and model files are not in this
-      repository; the backend imports them. Supply them (sanitized)
-      or guard the import before release.
+      repository. The import is guarded, so the backend starts and
+      reports ML as offline without them; supply them (sanitized)
+      for full ML prediction behaviour.
 - [x] Flutter application source included under `mobile/`
       (credentials supplied at build time, none hardcoded).
-- [x] Signed APKs (v2.0.3) provided in `executables/` with checksums.
+- [x] Release APKs (v2.0.3) provided in `executables/` with checksums.
 - [ ] Firmware acknowledgement flash + OFF-first hardware test.
 - [ ] Final logged-out check of the public repository link before
       pasting it into the portal.
