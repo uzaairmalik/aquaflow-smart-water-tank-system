@@ -1,30 +1,30 @@
-import 'package:flutter/foundation.dart';
+// lib/config/api_config.dart
+// Single source of truth for all API URLs.
+// Supply the backend address and API key at build time with --dart-define.
 
 class ApiConfig {
-  static const String configuredBaseUrl = String.fromEnvironment(
-    'AQUAFLOW_API_BASE_URL',
-  );
-  static const String apiKey = String.fromEnvironment('AQUAFLOW_API_KEY');
+  static const String baseUrl = String.fromEnvironment('AQUAFLOW_API_BASE_URL', defaultValue: 'https://your-backend.example.com/api');
 
-  static String get baseUrl {
-    if (configuredBaseUrl.isNotEmpty) {
-      return configuredBaseUrl.replaceFirst(RegExp(r'/$'), '');
-    }
+  /// The backend sends zone-less timestamps in UTC (Render server clock).
+  /// Set to false only if the backend switches to local-time timestamps.
+  static const bool serverTimestampsAreUtc = true;
 
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'https://your-backend.example.com/api/web';
-    }
+  // Device / API Key header for device & API authentication (e.g. /fcm-token, /command)
+  static const String deviceKeyHeader     = 'X-Device-Key';
+  static const String deviceKey = String.fromEnvironment('AQUAFLOW_API_KEY');
 
-    return 'https://your-backend.example.com/api/web';
-  }
+  // Endpoint paths (for reference — used in api_service.dart)
+  static const String currentReading      = '/readings/latest';
+  static const String historicalReadings  = '/readings/history';
+  static const String latestPrediction    = '/predictions';
+  static const String pumpCommand         = '/command';
+  static const String latestCommand       = '/commands';
+  static const String registerFcm         = '/fcm-token';
+  static const String alerts              = '/alerts';
 
-  static const Duration timeout = Duration(seconds: 10);
-  static const int maxRetries = 3;
-
-  static const String currentEndpoint = '/current';
-  static const String historyEndpoint = '/history';
-  static const String predictionsEndpoint = '/predictions';
-  static const String commandEndpoint = '/command';
-  static const String alertsEndpoint = '/alerts';
-  static const String fcmTokenEndpoint = '/fcm-token';
+  // Authentication endpoints
+  static const String authRegister        = '/auth/register';
+  static const String authLogin           = '/auth/login';
+  static const String authVerify          = '/auth/verify';
+  static const String authLogout          = '/auth/logout';
 }

@@ -101,9 +101,9 @@ See `ml/README.md` for data provenance, protocol, and limitations.
   still pending, so it is not claimed as demonstrated.
 - FCM notification dispatch is implemented; handset delivery is not
   claimed as demonstrated.
-- The mobile application's pump confirmation is based on telemetry
-  (the ESP32 reporting the new pump state), which is state evidence,
-  not a command acknowledgement.
+- The mobile application (v2.0.3) shows pump confirmation only on a
+  backend relay acknowledgement (`ack_status`); a pump change seen
+  only in live readings is labelled separately.
 
 ## Documentation
 

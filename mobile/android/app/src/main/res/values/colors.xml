@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="accent">#00D09C</color>
-    <color name="primary">#0A2540</color>
-    <color name="surface">#1A3A5C</color>
-    <color name="danger">#FF4D4F</color>
-    <color name="warning">#FFB800</color>
+    <color name="ic_launcher_background">#F3FAFF</color>
 </resources>

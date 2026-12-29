@@ -1,0 +1,75 @@
+rules_version = '2';
+
+// AquaFlow — Firestore security rules for user accounts.
+// Paste into Firebase console -> Firestore Database -> Rules -> Publish.
+//
+//   users/{uid}           { email, username, role: 'user' | 'admin', createdAt }
+//   usernames/{username}  { uid, email }
+//
+// Passwords are NOT stored here: Firebase Authentication stores and hashes them.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The one designated administrator address (must match AuthConfig.adminEmail).
+    function isAdminEmail() {
+      return request.auth != null
+          && request.auth.token.email == 'admin@example.com';
+    }
+
+    function isAdmin() {
+      return request.auth != null
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function validUsername(name) {
+      return name is string && name.matches('^[a-z0-9_.]{3,30}$');
+    }
+
+    match /users/{uid} {
+      // A user can read their own profile; the admin can read everyone's.
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+
+      // Self-registration always creates a normal user. Only the designated
+      // admin email may create a profile with role 'admin'.
+      allow create: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['email', 'username', 'role', 'createdAt'])
+          && request.resource.data.email == request.auth.token.email
+          && validUsername(request.resource.data.username)
+          && (request.resource.data.role == 'user'
+              || (request.resource.data.role == 'admin' && isAdminEmail()));
+
+      // Users cannot change their own role or username; the admin can manage
+      // roles (e.g. promote another account) from an admin tool or console.
+      allow update: if isAdmin()
+          || (request.auth != null && request.auth.uid == uid
+              && request.resource.data.role == resource.data.role
+              && request.resource.data.username == resource.data.username
+              && request.resource.data.email == resource.data.email);
+
+      allow delete: if isAdmin();
+    }
+
+    match /usernames/{name} {
+      // Public read so people can sign in with a username (resolves to email).
+      allow read: if true;
+
+      // Claim a free username for yourself; it can't be edited, only released.
+      allow create: if request.auth != null
+          && validUsername(name)
+          && request.resource.data.keys().hasOnly(['uid', 'email'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.email == request.auth.token.email;
+      allow update: if false;
+      allow delete: if request.auth != null
+          && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

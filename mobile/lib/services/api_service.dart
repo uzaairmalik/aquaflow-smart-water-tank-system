@@ -1,176 +1,208 @@
-import 'dart:convert';
-import 'dart:async';
+// lib/services/api_service.dart
+
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'dart:convert';
 import '../config/api_config.dart';
+import '../config/app_constants.dart';
 import '../models/sensor_reading.dart';
-import '../models/prediction.dart';
-import '../models/alert.dart';
+import '../models/ml_prediction.dart';
 import '../models/pump_command.dart';
-
-class ApiException implements Exception {
-  final String message;
-  final int? statusCode;
-
-  ApiException(this.message, [this.statusCode]);
-
-  @override
-  String toString() => message;
-}
+import '../models/backend_alert.dart';
 
 class ApiService {
-  final http.Client _client;
-  String? _deviceId;
+  static const String _base = ApiConfig.baseUrl;
+  static const Duration _timeout = Duration(seconds: 15);
 
-  ApiService({http.Client? client}) : _client = client ?? http.Client();
+  /// Standard headers including device authentication key for secure endpoints
+  static Map<String, String> get _headers => {
+    'Content-Type': 'application/json',
+    ApiConfig.deviceKeyHeader: ApiConfig.deviceKey,
+  };
 
-  void setDeviceId(String id) => _deviceId = id;
+  static Future<SensorReading> getCurrentReading() async {
+    final res = await http
+        .get(
+          Uri.parse('$_base${ApiConfig.currentReading}'),
+          headers: _headers,
+        )
+        .timeout(_timeout);
+    _checkStatus(res);
+    return SensorReading.fromJson(json.decode(res.body) as Map<String, dynamic>);
+  }
 
-  Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        if (ApiConfig.apiKey.isNotEmpty) 'X-API-Key': ApiConfig.apiKey,
-        if (_deviceId != null) 'X-Device-ID': _deviceId!,
-      };
+  static Future<List<SensorReading>> getHistoricalReadings(int days) async {
+    final hours = days * 24;
+    final url = '$_base${ApiConfig.historicalReadings}?hours=$hours';
+    final res = await http
+        .get(
+          Uri.parse(url),
+          headers: _headers,
+        )
+        .timeout(_timeout);
+    _checkStatus(res);
 
-  Future<T> _executeWithRetry<T>(
-    Future<T> Function() request,
-    int retries,
-  ) async {
-    int attempts = 0;
-    while (attempts < retries) {
-      try {
-        return await request();
-      } catch (e) {
-        attempts++;
-        if (attempts >= retries) rethrow;
-        await Future.delayed(Duration(seconds: attempts * 2));
-      }
+    final data = json.decode(res.body);
+
+    if (data is List) {
+      return data
+          .map((r) => SensorReading.fromJson(r as Map<String, dynamic>))
+          .toList();
     }
-    throw ApiException('Failed after $retries attempts');
+
+    if (data is Map<String, dynamic> && data['readings'] is List) {
+      return (data['readings'] as List)
+          .map((r) => SensorReading.fromJson(r as Map<String, dynamic>))
+          .toList();
+    }
+
+    return [];
   }
 
-  Future<SensorReading> getCurrentReading() async {
-    return _executeWithRetry(() async {
-      final response = await _client
-          .get(
-            Uri.parse('${ApiConfig.baseUrl}${ApiConfig.currentEndpoint}'),
-            headers: _headers,
-          )
-          .timeout(ApiConfig.timeout);
+  static Future<List<BackendAlert>> getAlerts() async {
+    final res = await http
+        .get(
+          Uri.parse('$_base${ApiConfig.alerts}'),
+          headers: _headers,
+        )
+        .timeout(_timeout);
+    _checkStatus(res);
 
-      if (response.statusCode == 200) {
-        return SensorReading.fromJson(jsonDecode(response.body));
+    final data = json.decode(res.body);
+    if (data is List) {
+      return data
+          .map((item) => BackendAlert.fromJson(item as Map<String, dynamic>))
+          .toList();
+    }
+    return [];
+  }
+
+  static Future<MLPrediction> getLatestPrediction() async {
+    final res = await http
+        .get(
+          Uri.parse('$_base${ApiConfig.latestPrediction}'),
+          headers: _headers,
+        )
+        .timeout(_timeout);
+    _checkStatus(res);
+    return MLPrediction.fromJson(json.decode(res.body) as Map<String, dynamic>);
+  }
+
+  static Future<PumpCommandSendResult> sendPumpCommand(String command) async {
+    final res = await http
+        .post(
+          Uri.parse('$_base${ApiConfig.pumpCommand}'),
+          headers: _headers,
+          body: json.encode({'command': command}),
+        )
+        .timeout(const Duration(seconds: AquaFlowConstants.commandPostTimeoutSec));
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_formatPumpApiError(res));
+    }
+
+    return PumpCommandSendResult.fromResponseBody(res.body);
+  }
+
+  static String _formatPumpApiError(http.Response res) {
+    String? detail;
+    try {
+      final decoded = json.decode(res.body);
+      if (decoded is Map<String, dynamic>) {
+        detail = (decoded['message'] ?? decoded['error'])?.toString();
       }
-      throw ApiException('Server error', response.statusCode);
-    }, ApiConfig.maxRetries);
+    } catch (_) {
+      // Non-JSON error body (e.g., Flask HTML 404/500)
+    }
+
+    if (detail != null && detail.trim().isNotEmpty) {
+      return 'HTTP ${res.statusCode}: ${detail.trim()}';
+    }
+
+    final snippet = res.body.trim();
+    if (snippet.isNotEmpty) {
+      final clipped = snippet.substring(0, snippet.length.clamp(0, 160));
+      return 'HTTP ${res.statusCode}: $clipped';
+    }
+    return 'HTTP ${res.statusCode}: Request failed';
   }
 
-  Future<List<SensorReading>> getHistory({int days = 7}) async {
-    return _executeWithRetry(() async {
-      final response = await _client
-          .get(
-            Uri.parse('${ApiConfig.baseUrl}${ApiConfig.historyEndpoint}?days=$days'),
-            headers: _headers,
-          )
-          .timeout(ApiConfig.timeout);
+  static Future<PumpCommand> getLatestCommandStatus() async {
+    final res = await http
+        .get(
+          Uri.parse('$_base${ApiConfig.latestCommand}'),
+          headers: _headers,
+        )
+        .timeout(_timeout);
+    _checkStatus(res);
 
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-        if (decoded is List) {
-          return decoded.map((e) => SensorReading.fromJson(e)).toList();
-        } else if (decoded is Map && decoded.containsKey('readings')) {
-          final List<dynamic> list = decoded['readings'] ?? [];
-          return list.map((e) => SensorReading.fromJson(e)).toList();
-        }
-        throw ApiException('Invalid history format');
-      }
-      throw ApiException('Server error', response.statusCode);
-    }, ApiConfig.maxRetries);
+    final data = json.decode(res.body);
+
+    if (data is List && data.isNotEmpty) {
+      return PumpCommand.fromJson(data.first as Map<String, dynamic>);
+    }
+
+    if (data is Map<String, dynamic>) {
+      return PumpCommand.fromJson(data);
+    }
+
+    return PumpCommand.empty();
   }
 
-  Future<Prediction> getPredictions() async {
-    return _executeWithRetry(() async {
-      final response = await _client
-          .get(
-            Uri.parse('${ApiConfig.baseUrl}${ApiConfig.predictionsEndpoint}'),
-            headers: _headers,
-          )
-          .timeout(ApiConfig.timeout);
+  /// Returns the recent command queue from the same GET /commands endpoint
+  /// used by [getLatestCommandStatus] (newest first on the live backend).
+  /// Used by the relay confirmer to look up the status of the exact command
+  /// the app queued, instead of assuming it is the first entry.
+  static Future<List<PumpCommand>> getRecentCommands() async {
+    final res = await http
+        .get(
+          Uri.parse('$_base${ApiConfig.latestCommand}'),
+          headers: _headers,
+        )
+        .timeout(_timeout);
+    _checkStatus(res);
 
-      if (response.statusCode == 200) {
-        return Prediction.fromJson(jsonDecode(response.body));
-      }
-      throw ApiException('Server error', response.statusCode);
-    }, ApiConfig.maxRetries);
+    final data = json.decode(res.body);
+    final List<dynamic> rawList;
+    if (data is List) {
+      rawList = data;
+    } else if (data is Map<String, dynamic> && data['commands'] is List) {
+      rawList = data['commands'] as List;
+    } else if (data is Map<String, dynamic>) {
+      rawList = [data];
+    } else {
+      rawList = const [];
+    }
+
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(PumpCommand.fromJson)
+        .toList();
   }
 
-  Future<CommandResponse> sendPumpCommand(PumpCommand command) async {
-    return _executeWithRetry(() async {
-      final response = await _client
+  static Future<void> registerFcmToken(String token) async {
+    try {
+      final res = await http
           .post(
-            Uri.parse('${ApiConfig.baseUrl}${ApiConfig.commandEndpoint}'),
+            Uri.parse('$_base${ApiConfig.registerFcm}'),
             headers: _headers,
-            body: jsonEncode(command.toJson()),
+            body: json.encode({
+              'token': token,
+              'fcm_token': token,
+            }),
           )
-          .timeout(ApiConfig.timeout);
-
-      if (response.statusCode == 200) {
-        return CommandResponse.fromJson(jsonDecode(response.body));
-      }
-      throw ApiException('Server error', response.statusCode);
-    }, ApiConfig.maxRetries);
+          .timeout(_timeout);
+      debugPrint('AquaFlow: FCM token registration response: ${res.statusCode} - ${res.body}');
+    } catch (e) {
+      debugPrint('AquaFlow: Failed to register FCM token: $e');
+    }
   }
 
-  Future<List<Alert>> getAlerts() async {
-    return _executeWithRetry(() async {
-      final response = await _client
-          .get(
-            Uri.parse('${ApiConfig.baseUrl}${ApiConfig.alertsEndpoint}'),
-            headers: _headers,
-          )
-          .timeout(ApiConfig.timeout);
-
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-        if (decoded is List) {
-          return decoded.map((e) => Alert.fromJson(e)).toList();
-        } else if (decoded is Map && decoded.containsKey('alerts')) {
-          final List<dynamic> list = decoded['alerts'] ?? [];
-          return list.map((e) => Alert.fromJson(e)).toList();
-        }
-        throw ApiException('Invalid alerts format');
-      }
-      throw ApiException('Server error', response.statusCode);
-    }, ApiConfig.maxRetries);
-  }
-
-  Future<bool> markAlertRead(String id) async {
-    return _executeWithRetry(() async {
-      final response = await _client
-          .post(
-            Uri.parse('${ApiConfig.baseUrl}${ApiConfig.alertsEndpoint}/$id/read'),
-            headers: _headers,
-          )
-          .timeout(ApiConfig.timeout);
-
-      return response.statusCode == 200;
-    }, ApiConfig.maxRetries);
-  }
-
-  Future<bool> registerFcmToken(String token) async {
-    return _executeWithRetry(() async {
-      final response = await _client
-          .post(
-            Uri.parse('${ApiConfig.baseUrl}${ApiConfig.fcmTokenEndpoint}'),
-            headers: _headers,
-            body: jsonEncode({'token': token}),
-          )
-          .timeout(ApiConfig.timeout);
-
-      return response.statusCode == 200;
-    }, 1);
-  }
-
-  void dispose() {
-    _client.close();
+  static void _checkStatus(http.Response res) {
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(
+        'API Error ${res.statusCode}: ${res.body.substring(0, res.body.length.clamp(0, 200))}',
+      );
+    }
   }
 }

@@ -1,30 +1,65 @@
-name: aquaflow
-description: Smart Water Tank Monitoring Application
+name: aquaflow_mobile
+description: AquaFlow Smart Water Tank Monitoring App
+version: 2.0.3+15
 publish_to: 'none'
-version: 1.0.0+1
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: ">=3.0.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.6
+
+  # Firebase
+  firebase_core: ^4.11.0
+  firebase_messaging: ^16.4.0
+
+  # HTTP
+  http: ^1.1.0
+
+  # State management
   provider: ^6.1.1
-  http: ^1.2.1
-  firebase_core: ^2.27.0
-  firebase_messaging: ^14.7.19
-  fl_chart: ^0.68.0
+
+  # Charts
+  fl_chart: ^1.2.0
+
+  # Local storage
   shared_preferences: ^2.2.2
-  percent_indicator: ^4.2.3
-  shimmer: ^3.0.0
-  intl: ^0.19.0
-  connectivity_plus: ^5.0.2
+
+  # Date/time formatting
+  intl: ^0.20.2
+
+  # Icons
+  cupertino_icons: ^1.0.2
+  google_fonts: ^8.1.0
+  flutter_local_notifications: ^20.1.0
+  flutter_foreground_task: ^9.2.2
+  workmanager: 0.9.2
+  firebase_auth: ^6.7.1
+  cloud_firestore: ^6.10.2
+
+dependency_overrides:
+  workmanager: 0.9.2
+  workmanager_platform_interface: 0.9.3
+  workmanager_android: 0.9.2
+  workmanager_apple: 0.9.4
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.1
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.13.1
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#F3FAFF"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
+  adaptive_icon_foreground_inset: 8
+  remove_alpha_ios: true

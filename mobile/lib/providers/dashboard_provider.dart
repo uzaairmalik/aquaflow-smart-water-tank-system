@@ -1,100 +1,109 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import '../models/sensor_reading.dart';
-import '../models/quality_assessment.dart';
 import '../services/api_service.dart';
-import '../services/local_storage.dart';
-import '../config/constants.dart';
+import '../services/alert_processor.dart';
+import '../config/app_constants.dart';
+import '../data/mock_data.dart';
 
 class DashboardProvider extends ChangeNotifier {
-  final ApiService _apiService;
-  final LocalStorage _storage;
-  Timer? _pollingTimer;
-
-  SensorReading? _current;
-  QualityAssessment? _quality;
-  bool _loading = false;
-  String? _error;
+  SensorReading? _currentReading;
+  bool _isLoading = false;
+  String? _errorMessage;
+  Timer? _refreshTimer;
   DateTime? _lastUpdated;
-  bool _isOffline = false;
+  bool _isFetching = false;
+  int _consecutiveFailures = 0;
+  bool _isShowingSimulatedData = false;
 
-  SensorReading? get current => _current;
-  QualityAssessment? get quality => _quality;
-  bool get isLoading => _loading;
-  String? get error => _error;
+  SensorReading? get currentReading => _currentReading;
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
   DateTime? get lastUpdated => _lastUpdated;
-  bool get isOffline => _isOffline;
 
-  DashboardProvider({
-    required ApiService apiService,
-    required LocalStorage storage,
-  })  : _apiService = apiService,
-        _storage = storage {
-    _loadCachedData();
+  /// True while [currentReading] is the offline MockData fallback rather than
+  /// live telemetry. The relay (ControlProvider) must never treat it as a real
+  /// ESP32 reading, otherwise a simulated "fresh" timestamp would show the
+  /// device as ONLINE and enable Turn ON while the server is unreachable.
+  bool get isShowingSimulatedData => _isShowingSimulatedData;
+
+  // Call from DashboardScreen.initState()
+  void startAutoRefresh() {
+    if (_refreshTimer != null) return; // Prevent multiple timers
+    fetchCurrentReading();   // Immediate first fetch
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: AquaFlowConstants.dashboardRefreshSec),
+      (_) => fetchCurrentReading(),
+    );
   }
 
-  void _loadCachedData() {
-    final cached = _storage.getCurrentReading();
-    if (cached != null) {
-      _current = cached;
-      _quality = QualityAssessment.fromSensorData(
-        tds: cached.tds,
-        turbidity: cached.turbidity,
-      );
-      _lastUpdated = _storage.getLastFetchTime();
+  // Call from DashboardScreen.dispose()
+  void stopAutoRefresh() {
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+  }
+
+  // Called when app returns from background / recent apps
+  void onAppResume() {
+    _consecutiveFailures = 0;
+    _errorMessage = null;
+    fetchCurrentReading();
+    _checkAlertsOnResume();
+  }
+
+  Future<void> _checkAlertsOnResume() async {
+    try {
+      final alerts = await ApiService.getAlerts();
+      await AlertProcessor.processAlerts(alerts, isForegroundUi: true);
+    } catch (e) {
+      debugPrint('DashboardProvider alert check on resume error: $e');
+    }
+  }
+
+  Future<void> fetchCurrentReading() async {
+    if (_isFetching) return; // Prevent duplicate overlapping fetches
+    _isFetching = true;
+
+    if (_currentReading == null) {
+      _isLoading = true;
+      notifyListeners();
+    }
+    try {
+      final reading = await ApiService.getCurrentReading();
+      _currentReading = reading;
+      _isShowingSimulatedData = false;
+      _lastUpdated = DateTime.now();
+      _errorMessage = null;
+      _consecutiveFailures = 0;
+    } catch (e) {
+      _consecutiveFailures++;
+      debugPrint('DashboardProvider fetch error (failure $_consecutiveFailures): $e');
+
+      if (_currentReading == null) {
+        // Only if first load fails repeatedly do we fall back to mock data
+        if (_consecutiveFailures >= 2) {
+          _currentReading = MockData.currentReading;
+          _isShowingSimulatedData = true;
+          _lastUpdated = DateTime.now();
+          _errorMessage = '[Offline Mode] Server unreachable. Showing simulated dashboard data.';
+        }
+      } else {
+        // When live data is already present, NEVER replace it with simulated data!
+        // Only show a soft reconnecting banner if connection is persistently down (>4 consecutive fails)
+        if (_consecutiveFailures >= 5) {
+          _errorMessage = 'Reconnecting to sensor stream...';
+        }
+      }
+    } finally {
+      _isFetching = false;
+      _isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> fetchCurrent() async {
-    _loading = true;
-    _error = null;
-    notifyListeners();
-
-    try {
-      _current = await _apiService.getCurrentReading();
-      _quality = QualityAssessment.fromSensorData(
-        tds: _current!.tds,
-        turbidity: _current!.turbidity,
-      );
-      _lastUpdated = DateTime.now();
-      _isOffline = false;
-      await _storage.saveCurrentReading(_current!);
-    } catch (e) {
-      _error = e.toString();
-      _isOffline = true;
-      final cached = _storage.getCurrentReading();
-      if (cached != null) {
-        _current = cached;
-        _quality = QualityAssessment.fromSensorData(
-          tds: cached.tds,
-          turbidity: cached.turbidity,
-        );
-      }
-    }
-
-    _loading = false;
-    notifyListeners();
-  }
-
-  void startPolling() {
-    _pollingTimer?.cancel();
-    _pollingTimer = Timer.periodic(
-      const Duration(seconds: AppConstants.pollIntervalSeconds),
-      (_) => fetchCurrent(),
-    );
-  }
-
-  void stopPolling() {
-    _pollingTimer?.cancel();
-    _pollingTimer = null;
-  }
-
-  void refresh() => fetchCurrent();
-
   @override
   void dispose() {
-    stopPolling();
+    _refreshTimer?.cancel();
     super.dispose();
   }
 }

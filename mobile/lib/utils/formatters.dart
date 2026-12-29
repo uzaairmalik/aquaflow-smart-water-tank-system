@@ -1,53 +1,44 @@
-import 'package:intl/intl.dart';
+// lib/utils/formatters.dart
+// Small, pure text helpers shared by every screen so wording is consistent
+// ("1 cycle" / "2 cycles", "just now" / "5 min ago") and never ungrammatical.
 
-class Formatters {
-  static String formatPercentage(double value) {
-    return '${value.toStringAsFixed(1)}%';
-  }
+/// Returns "1 cycle" / "3 cycles". [plural] defaults to `singular + 's'`.
+String pluralize(num count, String singular, [String? plural]) {
+  final word = count == 1 ? singular : (plural ?? '${singular}s');
+  final text = count is int || count == count.roundToDouble()
+      ? count.toInt().toString()
+      : count.toString();
+  return '$text $word';
+}
 
-  static String formatTds(double value) {
-    return '${value.round()} ppm';
-  }
+/// Short relative age for a duration that has already elapsed.
+/// Negative durations (clock skew) are treated as "just now".
+String formatAge(Duration age) {
+  if (age.inSeconds < 5) return 'just now';
+  if (age.inSeconds < 60) return '${age.inSeconds}s ago';
+  if (age.inMinutes < 60) return '${age.inMinutes} min ago';
+  if (age.inHours < 24) return '${age.inHours} h ago';
+  return '${pluralize(age.inDays, 'day')} ago';
+}
 
-  static String formatTurbidity(double value) {
-    return '${value.toStringAsFixed(1)} NTU';
-  }
+/// Long-form relative age ("5 hours ago", "1 day ago").
+String formatAgeLong(Duration age) {
+  if (age.inMinutes < 1) return 'just now';
+  if (age.inMinutes < 60) return '${pluralize(age.inMinutes, 'minute')} ago';
+  if (age.inHours < 24) return '${pluralize(age.inHours, 'hour')} ago';
+  return '${pluralize(age.inDays, 'day')} ago';
+}
 
-  static String formatTimeAgo(DateTime time) {
-    final now = DateTime.now();
-    final diff = now.difference(time);
-
-    if (diff.inSeconds < 10) return 'Just now';
-    if (diff.inMinutes < 1) return '${diff.inSeconds}s ago';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return DateFormat('MMM d, HH:mm').format(time);
-  }
-
-  static String formatTime(DateTime time) {
-    return DateFormat('HH:mm').format(time);
-  }
-
-  static String formatDate(DateTime date) {
-    return DateFormat('MMM d').format(date);
-  }
-
-  static String formatDateTime(DateTime dateTime) {
-    return DateFormat('MMM d, yyyy HH:mm').format(dateTime);
-  }
-
-  static String formatDuration(Duration duration) {
-    final hours = duration.inHours;
-    final minutes = duration.inMinutes % 60;
-    if (hours > 0) {
-      return '${hours}h ${minutes}m';
-    }
-    return '${minutes}m';
-  }
-
-  static String formatCountdown(double hours) {
-    final h = hours.floor();
-    final m = ((hours - h) * 60).round();
-    return '${h}h ${m}m';
-  }
+/// Avatar initials: first letter of the first and last word ("Syed Faraz" -> "SF"),
+/// or just the first letter for a single word ("admin" -> "A").
+String userInitials(String? name, {String fallback = 'U'}) {
+  final parts = (name ?? '')
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return fallback;
+  final first = parts.first[0].toUpperCase();
+  if (parts.length == 1) return first;
+  return '$first${parts.last[0].toUpperCase()}';
 }
