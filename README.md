@@ -33,6 +33,7 @@ aquaflow-final-repo/
 │                     placeholders — set your own locally)
 ├── mobile/           Flutter application: live readings, pump
 │                     control, alerts, history, notifications
+├── executables/      Signed mobile APKs (v2.0.3) with SHA-256 checksums
 ├── ml/               Forecasting and anomaly-scoring notebook,
 │                     training script, dataset, and results
 └── docs/             Architecture, API reference, setup guide,
@@ -40,8 +41,9 @@ aquaflow-final-repo/
 ```
 
 The Flutter mobile application by Syed Faraz Ahmad Shah is included
-under `mobile/`; its signed release APK is distributed as a GitHub
-Release executable.
+under `mobile/`; its signed APKs (v2.0.3, 64-bit and 32-bit) are
+provided in `executables/` with SHA-256 checksums in
+`executables/SHA256SUMS.txt`.
 
 ## How the system fits together
 

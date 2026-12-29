@@ -21,10 +21,11 @@ Supervisor: Ayesha Irshad.
       into the portal. Complete code and documentation are included:
       `backend/`, `web/`, `iot/` (firmware), `ml/`, `docs/`,
       `mobile/` (Flutter application source).
-- [ ] Executable provided: release **v1.0.0** with the mobile APK
-      attached and its SHA-256 checksum recorded in the release
-      notes. (APK is built from the Flutter application source
-      maintained by Syed Faraz Ahmad Shah; see `mobile/README.md`.)
+- [x] Executable provided: signed mobile APKs (v2.0.3) in
+      `executables/`, with SHA-256 checksums in
+      `executables/SHA256SUMS.txt`. (APK is built from the Flutter
+      application source maintained by Syed Faraz Ahmad Shah; see
+      `mobile/README.md`.)
 - [ ] Repository access granted to **csfyp@cuiatd.edu.pk**
       (GitHub web UI step: repository Settings → Collaborators →
       Add people). A public repository is readable by anyone; the
@@ -52,7 +53,7 @@ Supervisor: Ayesha Irshad.
       or guard the import before release.
 - [x] Flutter application source included under `mobile/`
       (credentials supplied at build time, none hardcoded).
-- [ ] Signed APK for Release v1.0.0, built from `mobile/` source.
+- [x] Signed APKs (v2.0.3) provided in `executables/` with checksums.
 - [ ] Firmware acknowledgement flash + OFF-first hardware test.
 - [ ] Final logged-out check of the public repository link before
       pasting it into the portal.
