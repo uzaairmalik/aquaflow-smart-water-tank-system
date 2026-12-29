@@ -41,9 +41,9 @@ flutter build apk --release \
   --dart-define=AQUAFLOW_API_KEY=YOUR_API_KEY
 ```
 
-The signed release APK (v2.0.3) is distributed through the GitHub
-Release **v1.0.0** of this repository together with its SHA-256
-checksum.
+The signed release APKs (v2.0.3, 64-bit and 32-bit) are provided in
+[`../executables/`](../executables/) together with their SHA-256
+checksums in `../executables/SHA256SUMS.txt`.
 
 ## Relay acknowledgement
 

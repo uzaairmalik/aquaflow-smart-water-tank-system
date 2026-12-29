@@ -69,7 +69,7 @@ Each component has its own README with full instructions. In short:
    Arduino IDE, replace the `REPLACE_ME` placeholders with your own
    Wi-Fi and device-key values in your local copy only, and flash.
 4. **ML** — open `ml/AquaFlow_ML.ipynb` in Jupyter or Google Colab
-   and run all cells; or run `python ml/train_aquaflow_ml.py`.
+   and run all cells; or run `python ml/train.py`.
 
 Never commit a filled-in `.env`, a real API key, or real
 Wi-Fi/device credentials. Only the `.env.example` placeholder files
@@ -111,7 +111,10 @@ See `ml/README.md` for data provenance, protocol, and limitations.
 
 - [Architecture](docs/architecture.md)
 - [API reference](docs/api-reference.md)
+- [Hardware](docs/hardware.md)
+- [Machine learning](docs/machine-learning.md)
 - [Setup guide](docs/setup-guide.md)
+- [User manual](docs/user-manual.md)
 - [Testing summary](docs/testing-summary.md)
 - [Diagrams](docs/diagrams/README.md)
 

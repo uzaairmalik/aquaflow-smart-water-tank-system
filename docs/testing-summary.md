@@ -43,8 +43,9 @@ including relay acknowledgement status display.
   test run with a person at the hardware to show a real device ACK
   recorded end to end. Until then, pump confirmation is
   dispatch-only and must not be described as relay-confirmed. The
-  mobile app's pump confirmation is telemetry inference, not a relay
-  ACK.
+  mobile app (v2.0.3) reads the backend `ack_status` field and labels
+  a pump change seen only in live readings separately; that labelling
+  does not demonstrate a live hardware ACK.
 - **FCM delivery.** Firebase Cloud Messaging dispatch is implemented
   in the backend; delivery of a notification to a physical device has
   not been demonstrated.

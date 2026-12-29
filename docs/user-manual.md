@@ -21,8 +21,10 @@
 ## Mobile application
 
 Live readings, pump control, alerts, and history mirror the web
-dashboard. Pump confirmation in the application reflects the pump
-state reported by the ESP32 in telemetry.
+dashboard. In v2.0.3, pump confirmation is shown as confirmed only
+when the backend reports a relay acknowledgement (`ack_status`); a
+pump change seen only in live readings is labelled separately and is
+not a relay acknowledgement.
 
 ## Safety rules for operators
 

@@ -49,16 +49,17 @@ open.
 ## 3. Mobile app (Flutter)
 
 ```bash
-cd app
+cd mobile
 flutter pub get
 flutter run
 ```
 
 Point the app at your backend base URL in its configuration. The app
 registers its Firebase Cloud Messaging token with
-`POST /api/fcm-token`. Note that the app's pump confirmation is based
-on telemetry inference; relay-confirmed status comes from the
-backend `ack_status` field.
+`POST /api/fcm-token`. In v2.0.3, pump confirmation is shown as
+confirmed only when the backend reports a relay acknowledgement
+(`ack_status`); a pump change seen only in live readings is labelled
+separately and is not a relay acknowledgement.
 
 ## 4. Firmware (ESP32)
 
