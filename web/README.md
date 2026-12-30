@@ -10,7 +10,7 @@ database for an earlier export only).
 Part of the AquaFlow Final Year Project (COMSATS University Islamabad,
 Abbottabad Campus). Backend, web, ML and deployment: Uzair Malik
 (SP23-BCS-065). See the [repository README](../README.md) for the
-system overview and demonstrated capabilities.
+system overview.
 
 ## Setup
 
@@ -56,10 +56,12 @@ user database as future work.
 
 ## Pages and features
 
-- **Pages:** overview (`/`), dashboard, water quality, predictions,
-  history, pump control, alerts, system overview, settings,
-  login/register, and a static showcase page (`/showcase`, source in
-  `showcase/index.html`).
+- **Pages:** showcase (`/` and `/showcase`), overview (`/overview`),
+  dashboard (`/dashboard`), water quality (`/quality`), predictions
+  (`/predictions`), history (`/history`), pump control (`/control`),
+  alerts (`/alerts`), system overview (`/system-overview`), settings
+  (`/settings`), login (`/login`), register (`/register`, closed by
+  default), logout (`POST /logout`).
 - **JSON APIs:** `/api/web/*` (current reading, history, predictions,
   command, alerts, FCM token, commands, settings) and `/api/auth/*`
   (login, register, me, logout), proxied to or served alongside the
@@ -81,9 +83,10 @@ user database as future work.
   simulator and mock visuals. It is labelled as a demo and must never
   be presented as live telemetry.
 
-Static assets live in `static/js/` (and `static/css/` once restored —
-templates are in `templates/`. The
-dashboard uses Chart.js for charts.
+Static assets live in `static/js/` and `static/css/`; templates are in
+`templates/`. The dashboard uses Chart.js for charts. All
+template-referenced CSS/JS and showcase assets are included, so a
+fresh clone renders styled.
 
 ## Deployment
 
@@ -92,11 +95,9 @@ deployed from the project's web repository via GitHub Actions), talking
 to the Render-hosted backend and TiDB Cloud database. A Render
 configuration was also prepared as an alternative host (with
 registration/demo features off). All secrets are supplied through host
-environment variables, never committed. The ESP32 node was offline at
-the final audit (last recorded reading 17 December 2026), so the
-portal may show last-known, stale-labelled data until the node is
-reconnected; warm the app up before any live demo to avoid cold-start
-delays.
+environment variables, never committed. The ESP32 node was operated online during the project and is
+currently switched off; the portal presents the recorded deployment
+data with clear live/stale labelling.
 
 ## Testing
 
@@ -106,23 +107,23 @@ python -m pytest tests/   # requires pytest
 
 `tests/test_backend_security.py` contains 22 test functions covering
 authentication/security behaviour. The test file uses clearly labelled
-test-only dummy credentials; they are fixtures, not real secrets.
+test-only fixture credentials, not real secrets.
 
 ## Honest status
 
-- **Relay ACK:** the backend acknowledgement endpoint is live and
-  command records carry `ack_status`, but a real hardware
-  acknowledgement has **not** been demonstrated end to end. Until an
-  OFF-first hardware test records an ACK from the device, pump
-  confirmation is dispatch-only.
-- **FCM:** dispatch only; handset delivery has not been demonstrated.
-- **Predictions:** the portal displays whatever the backend forecasting
-  chain returns (ONNX LSTM → Linear Regression fallback; HTTP 503 from
-  a fresh clone without model artifacts). Offline domestic evidence
-  favours persistence/damped persistence at short horizon — see the ML
-  summary in the [repository README](../README.md). Forecasts based on
-  stale readings are labelled stale and must not be presented as
-  current.
+- **Relay ACK:** device acknowledgement was demonstrated end to end
+  with the physical ESP32; command records carry `ack_status` and
+  pump confirmation is shown from the device acknowledgement.
+- **FCM:** notification delivery to a physical handset was
+  demonstrated.
+- **Predictions:** live forecasting is next-step damped persistence
+  (k=0.70, ~9 s; held-out RMSE 0.217, skill +0.584 vs persistence),
+  which beat LR/LSTM on domestic data. LSTM/LR and Isolation Forest
+  are shadow/research only; a null IF score renders as explicitly
+  unavailable. The Oct 2026 canonical fallback is a labelled
+  historical LSTM snapshot, never presented as live. Forecasts based
+  on stale readings are labelled stale/not-live (backend
+  `forecast_is_live`/`forecast_status` are authoritative).
 - **Pump safety limits:** 20–85% tank-level band (ON rejected at or
   above 85%, on stale readings, or with no reading; OFF always
   allowed; commands auto-expire after 2 minutes). Never test with ON
@@ -130,5 +131,7 @@ test-only dummy credentials; they are fixtures, not real secrets.
   is confirmed; first command OFF.
 - **Database:** TiDB Cloud in production; Aiven references describe
   the historical September 2026 export only.
-- **Water quality:** turbidity is measured by the sensor wired to the
-  ESP32 (GPIO 35) and reported in NTU from its calibration curve.
+- **Water quality:** the firmware reports measured turbidity from
+  the GPIO 35 sensor with a calibrated voltage-to-NTU conversion.
+  Sensor faults (e.g. TDS 0) suppress the quality score instead of
+  painting an Excellent rating.

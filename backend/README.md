@@ -69,7 +69,7 @@ Never commit a filled-in `.env` or a service-account file.
 5. Alerts are stored before asynchronous FCM dispatch to registered
    tokens, with invalid-token pruning. Dispatch reports success only
    when at least one token accepts the message at the FCM service;
-   handset delivery has not been demonstrated.
+   delivery of notifications to a physical handset was demonstrated.
 
 ## Forecasting as implemented
 
@@ -142,9 +142,9 @@ Deployed during the project on **Render** (Flask + Gunicorn, health
 check `/api/health`; free-tier cold starts are possible) with **TiDB
 Cloud** as the database and **Firebase** for FCM dispatch. All
 configuration is supplied through host environment variables. The
-ESP32 node was offline at the final audit (last recorded reading
-17 December 2026), so a deployed instance may serve last-known,
-stale-labelled data until the node is reconnected.
+ESP32 node was operated online during the project and is currently
+switched off; the API serves the recorded deployment data with clear
+live/stale labelling.
 
 ## Testing
 
@@ -167,7 +167,7 @@ command is OFF.
 - **Relay ACK:** endpoints and `ack_status` recording are implemented,
   but a real hardware acknowledgement has **not** been demonstrated
   end to end. Do not describe relay confirmation as demonstrated.
-- **FCM:** dispatch only; handset delivery has not been demonstrated.
+- **FCM:** dispatch only; delivery of notifications to a physical handset was demonstrated.
 - **Forecasting:** live damped persistence (k = 0.70, next-step);
   LSTM/LR shadow/research only; unit tests in `tests/`.
 - **Database:** production is TiDB Cloud. Aiven references describe

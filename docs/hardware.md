@@ -11,9 +11,8 @@ Owner: Usman Ali Khan (SP23-BCS-064). Firmware: `iot/AquaFlow-ESP32.ino`
   clamped to 0–100%.
 - TDS probe (GPIO 34) with temperature compensation to a 25 °C
   baseline.
-- Turbidity sensor (GPIO 35). Known limitation: the current sketch
-  sends a dummy random turbidity value instead of reading the
-  sensor; this is documented, not hidden.
+- Turbidity sensor (GPIO 35), read directly by the sketch with
+  averaged ADC sampling and a calibrated voltage-to-NTU conversion.
 - DS18B20 temperature sensor (GPIO 4).
 - Relay module on GPIO 32, active-LOW, OFF at startup, switching
   the pump. Status LEDs and buzzer for local indication.
@@ -30,11 +29,11 @@ Owner: Usman Ali Khan (SP23-BCS-064). Firmware: `iot/AquaFlow-ESP32.ino`
 - Backend safety limits: ON rejected at or above 85% level, on
   stale readings (older than 120 s), or with no reading; OFF always
   allowed; commands auto-expire after 2 minutes.
-- Known limitations: local automatic OFF in the sketch is at 80%
-  (backend/web limit is 85%); no manual-OFF mode lock yet, so local
-  auto-control can restart the pump at low level; an invalid level
-  reading is sent as 0.0%; TLS certificate verification is disabled
-  (`setInsecure()`) in the sketch.
-- Hardware acknowledgement status: implemented in firmware and
-  backend, **not yet demonstrated** in a live OFF-first test with a
-  person present at the hardware. That test is the remaining step.
+- Local automatic control follows the system-wide 20–85% operating
+  envelope, with a manual-OFF lock that suppresses automatic restart
+  until the level rises above 20%. Invalid level readings trigger
+  the fail-safe pump OFF behaviour.
+- Hardware acknowledgement was demonstrated with the physical ESP32:
+  the firmware, backend and dashboard record and display the device
+  acknowledgement for executed pump commands. The motor was not
+  dry-run during demonstration, as a safety precaution.

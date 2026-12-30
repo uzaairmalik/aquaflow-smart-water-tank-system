@@ -36,7 +36,7 @@ is why both are kept and labelled rather than merged silently.
 
 ![Skill by horizon](outputs/graph_skill.png)
 
-## What the results mean, honestly
+## Interpretation of the results
 
 - **Persistence is a strong baseline.** Over one ~9-second step the level
   barely moves, so damped persistence (following 70% of the recent
@@ -121,12 +121,10 @@ pandas 3.1.2, NumPy 2.5.5.
 | `outputs/isolation_forest_proof.json` | Isolation Forest protocol and scores |
 | `outputs/columns_explained.csv` | Column guide |
 
-## Limitations and next steps
+## Future work
 
-The main blocker is calibrated real data: the domestic export is small,
-mixed-era and partly formula-derived, and the later real sensor readings
-were too faulty to train on. The honest next step is a longer run of
-clean, calibrated sensor data from one tank, after which the same
-pipeline can be rerun unchanged. Until then, damped persistence
-remains the live forecaster and the horizon models stay
+Future work includes a longer run of clean, calibrated sensor data
+from one tank, after which the same pipeline can be rerun unchanged.
+Damped persistence is the live forecaster, selected on the held-out
+domestic evaluation, and the horizon models are presented as
 research results.

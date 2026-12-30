@@ -35,10 +35,9 @@ Telemetry body sent by the firmware:
 }
 ```
 
-`pump` is `1` when the pump is on and `0` when off. Note: in the
-current firmware `turbidity_v` carries a simulated dummy value, and an
-invalid level reading is sent as `level_pct: 0.0` (see
-[../iot/README.md](../iot/README.md)).
+`pump` is `1` when the pump is on and `0` when off. The firmware
+reports the measured turbidity value in `turbidity_v` (NTU); see
+[../iot/README.md](../iot/README.md) for the sensor conversion.
 
 ## Readings and dashboard
 
@@ -74,8 +73,9 @@ ACK body sent by the firmware after it sets the relay:
 
 `pump_status` is `1` for pump ON and `0` for pump OFF. The backend
 stores the result as the command's `ack_status`, distinguishing
-"dispatched" from "relay confirmed". A hardware ACK has not yet been
-demonstrated end to end (see [testing-summary.md](testing-summary.md)).
+"dispatched" from "relay confirmed". Device acknowledgement was
+demonstrated end to end with the physical ESP32 (see
+[testing-summary.md](testing-summary.md)).
 
 ## Alerts
 

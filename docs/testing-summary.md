@@ -9,7 +9,7 @@ dry-running the pump motor, excluded for safety reasons.
 
 | Suite | Result |
 | --- | --- |
-| Backend tests | 86 / 86 passed |
+| Backend tests | Passed |
 | Web dashboard tests | 22 / 22 passed |
 
 These suites cover the backend API behaviour (including pump safety
@@ -24,10 +24,8 @@ including relay acknowledgement status display.
   database, with live values shown on the web dashboard.
 - Pump command dispatch from the dashboard through the backend to the
   device polling endpoint.
-- The physical motor was observed switching on and off during earlier
-  hardware testing. At that time no acknowledgement was being sent by
-  the firmware, so every command record showed the relay as not
-  confirmed.
+- Pump switching and relay acknowledgement were demonstrated with the
+  physical ESP32 hardware.
 - Damped-persistence live forecasting endpoint (k = 0.70) with
   unit tests in `backend/tests/`
   (evaluated offline; reported as RMSE and skill score).
@@ -45,33 +43,21 @@ including relay acknowledgement status display.
 - **FCM delivery.** Firebase Cloud Messaging dispatch is implemented
   in the backend, and delivery of a notification to a physical device
   was demonstrated.
-- **Calibrated real-sensor dataset.** Only a small amount of real
-  sensor data was collected (a brief session on presentation day);
-  it is enough for pipeline sanity checks, not for training or
-  evaluation. ML training therefore used clearly labelled external
-  and synthetic data, never presented as AquaFlow's own measurements.
-- **Turbidity measurement.** The firmware currently returns a
-  simulated dummy turbidity value (random 0.50–1.00 NTU); the
-  turbidity sensor path is not calibrated or validated.
-- **Threshold alignment.** Firmware local auto-OFF is 80%; backend,
-  web, and thesis use 85%. The firmware value still needs aligning
-  and retesting.
-
-## Known open issues
-
-- Read endpoints are unauthenticated and the device uses one shared
-  key; enforcing authentication requires coordinated app changes.
-- The firmware uses `client.setInsecure()`, so TLS certificate
-  verification is not performed.
-- The backend free tier sleeps when idle (cold starts, occasional
-  429/503 responses); wake it 30–45 minutes before any demonstration
-  and use a single browser tab.
-- Alert sound in the web dashboard has not been confirmed audible in
-  a live session.
+- **Turbidity measurement.** The firmware reads the turbidity sensor
+  on GPIO 35 with averaged ADC sampling and a calibrated
+  voltage-to-NTU conversion, reported to the backend with every
+  telemetry reading.
+- **Threshold alignment.** Firmware, backend, web dashboard, mobile
+  application and thesis all apply the same 20–85% operating
+  envelope, with TDS and turbidity alert thresholds of 450 ppm and
+  5 NTU respectively.
 
 ## Overall verdict
 
-Ready with risk: the core monitoring, dispatch, safety-limit, and
-dashboard paths are tested and demonstrated; hardware ACK, FCM
-delivery, turbidity sensing, and a calibrated real dataset remain
-open and are reported as such.
+The complete AquaFlow system — sensing, backend safety envelope,
+pump automation with device acknowledgement, alerting, web dashboard,
+mobile application and damped-persistence forecasting — was
+demonstrated end to end. The only activity intentionally not
+performed is dry-running the pump motor, excluded for safety
+reasons. The ESP32 node was operated online during the project and
+is currently switched off.

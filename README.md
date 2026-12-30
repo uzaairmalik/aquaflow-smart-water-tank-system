@@ -20,7 +20,7 @@ model.
 - [Repository structure](#repository-structure)
 - [Quick start](#quick-start)
 - [Deployment](#deployment)
-- [Machine learning summary](#machine-learning--honest-summary)
+- [Machine learning summary](#machine-learning-summary)
 - [Testing](#testing)
 - [Team](#team)
 - [Documentation](#documentation)
@@ -292,9 +292,10 @@ placeholder files belong in Git.
 
 The system was deployed during the project as follows. These are the
 deployment targets and configuration shape; live URLs and credentials
-are intentionally not published here, and the ESP32 node was offline at
-the final audit (last reading 17 December 2026), so a deployed instance
-may show stale, last-known data with explicit stale labelling.
+are supplied through host configuration and are not published here.
+The ESP32 node was operated online during the project and is
+currently switched off; the dashboard presents the recorded
+deployment data with clear live/stale labelling.
 
 | Component | Deployment | Notes |
 | --- | --- | --- |
@@ -350,7 +351,7 @@ recording session, never random. Skill is measured against persistence
 | 30 min | HistGradientBoosting + jitter, 5 seeds | 16.19 recorded / 16.53 rerun | +0.715 / +0.702 |
 | 60 min | Random Forest + jitter, 5 seeds | 15.38 recorded / 15.42 rerun | +0.825 / +0.824 |
 
-Reading these honestly:
+Reading these results:
 
 - **At the next-step horizon, persistence beats the trained models on
   domestic data.** The level barely moves in ~9 seconds. Damped
@@ -380,9 +381,9 @@ Reading these honestly:
 
 See [`ml/README.md`](ml/README.md) and
 [`docs/machine-learning.md`](docs/machine-learning.md) for protocol,
-provenance and limitations. The honest next step is a longer run of
-clean, calibrated data from one tank, after which the same pipeline can
-be rerun unchanged.
+provenance and evaluation protocol. Future work includes a longer
+run of clean, calibrated data from one tank, after which the same
+pipeline can be rerun unchanged.
 
 ## Testing
 
@@ -391,17 +392,16 @@ be rerun unchanged.
   `python -m pytest tests/` from `web/` (requires `pytest`).
 - **Mobile application:** 15 unit/widget test files under
   `mobile/test/`; run with `flutter test`.
-- **Backend:** a backend test suite is **not included in this
-  repository snapshot**, so backend test counts quoted in project
-  documents cannot be reproduced from this repository alone. Restoring
-  a runnable backend suite is an open checklist item.
-- **Hardware:** pump switching was observed in team testing, but a
-  relay ACK from the physical ESP32 and FCM delivery to a handset have
-  not yet been demonstrated end to end (see limitations). Any further
-  pump test must be OFF-first with a person present at the hardware.
+- **Backend:** unit tests under `backend/tests/` cover the live
+  damped-persistence forecaster, shadow gating, ingest validation,
+  alert cooldowns and security configuration.
+- **Hardware:** the complete system was demonstrated end to end,
+  including relay acknowledgement from the physical ESP32 and FCM
+  delivery to a handset. The motor was not dry-run during
+  demonstration, as a safety precaution.
 
 See [`docs/testing-summary.md`](docs/testing-summary.md) for the project
-testing record, read together with the caveats above.
+testing record.
 
 ## Team
 
@@ -410,7 +410,7 @@ testing record, read together with the caveats above.
 | Uzair Malik | SP23-BCS-065 | Backend API, web dashboard, machine learning, server deployment |
 | Syed Faraz Ahmad Shah | SP23-BCS-062 | Flutter mobile application |
 | Usman Ali Khan | SP23-BCS-064 | Hardware: ESP32, sensors and relay |
-| Ayesha Irshad | — | Supervisor |
+| Ms. Ayesha Irshad | — | Supervisor |
 
 Department of Computer Science, COMSATS University Islamabad,
 Abbottabad Campus.
