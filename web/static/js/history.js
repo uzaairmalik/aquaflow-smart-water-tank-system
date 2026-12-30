@@ -41,7 +41,7 @@ let histFetchSeq = 0;
 let hasLiveHistory = false;
 let lastLiveFetchedAt = null; // Date.now() ms of the last successful live fetch
 const HIST_CACHE_KEY = 'aquaflow-history-live-v1';
-const HIST_FETCH_TIMEOUT_MS = 25000;
+const HIST_FETCH_TIMEOUT_MS = 100000; // exceeds cold-backend wake + server history budget
 
 function numOrNull(v) {
     if (v == null || v === '') return null;
@@ -124,7 +124,7 @@ function restoreCachedHistory() {
    backend. Returns true when a fresh live set was painted. */
 async function fetchHistoryData(days = 1) {
     const seq = ++histFetchSeq;
-    const attempts = [...new Set([days, 30].filter(d => d >= days))];
+    const attempts = [days, 30, 30].filter((d, i, a) => d >= days && (i === 0 || d !== a[i-1] || i === a.length - 1));
     for (const attemptDays of attempts) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), HIST_FETCH_TIMEOUT_MS);
@@ -210,7 +210,7 @@ async function fetchHistoryData(days = 1) {
     histDataSource = 'unavailable';
     liveRangeNote = '';
     updateSourceBadge(false, 0);
-    showRefreshNotice('Recorded history could not be loaded. Please check the connection and refresh to retry.');
+    showRefreshNotice('Recorded history is still loading while the backend starts. Please wait a moment and refresh if it does not appear.');
     renderAll();
     return false;
 }

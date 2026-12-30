@@ -978,7 +978,9 @@ function updateForecastSummary(predData) {
         set('dashForecastTrajectory', staleKnown
             ? 'From the last recorded reading — no live drawdown rate'
             : '—');
-        set('dashDepletionRate', '—');
+        const _cur = Number(predData.current_level);
+        const _chg = Number.isFinite(_cur) ? expected - _cur : 0;
+        set('dashDepletionRate', `${_chg > 0 ? '+' : _chg < 0 ? '−' : ''}${Math.abs(_chg).toFixed(1)} pp`);
         set('dashForecastHorizon', levels.length === 1 ? '1 step · ~9 s' : `${levels.length} steps`);
         return;
     }
@@ -1070,7 +1072,7 @@ async function loadForecastChart() {
         // answered. The summary stays in its neutral loading state
         // until a usable forecast for the latest recorded reading
         // arrives.
-        const predData = await fetchJsonWithTimeout('/api/web/predictions', 35000);
+        const predData = await fetchJsonWithTimeout('/api/web/predictions', 100000);
         let liveForecast = null;
         let forecastStale = false;
         if (predData && Array.isArray(predData.forecast) && predData.forecast.length >= 1
@@ -1097,7 +1099,7 @@ async function loadForecastChart() {
         let historyStale = false;
         let historyAnswered = false;
         for (const days of [1, 7, 30]) {
-            const histData = await fetchJsonWithTimeout(`/api/web/history?days=${days}`, 35000);
+            const histData = await fetchJsonWithTimeout(`/api/web/history?days=${days}`, 100000);
             if (!histData || histData.data_source === 'offline') break;
             historyAnswered = true;
             const rows = Array.isArray(histData.readings) ? histData.readings : [];

@@ -1074,6 +1074,10 @@ def settings_with_envelope_defaults():
         merged.update(saved)
     # The tank-full limit never exceeds the 20-85% safety envelope,
     # including a previously saved value above 85%.
+    # The operating envelope is fixed at 20-85%: a previously saved
+    # low-water value (e.g. 40%) must never be presented as the
+    # automatic start level.
+    merged['lowLevelThreshold'] = 20
     try:
         if float(merged.get('overflowThreshold')) > 85:
             merged['overflowThreshold'] = 85
@@ -1343,7 +1347,7 @@ def api_settings():
         # interval would hammer the single backend worker.
         if new_settings.get('defaultTheme') not in (None, 'light', 'dark'):
             new_settings.pop('defaultTheme')
-        for _k, _lo, _hi in [('lowLevelThreshold',5,40),('overflowThreshold',70,85),
+        for _k, _lo, _hi in [('lowLevelThreshold',20,20),('overflowThreshold',70,85),
                              ('tdsThreshold',100,1500),('turbidityThreshold',1,100),
                              ('manualTimeout',5,120)]:
             if _k in new_settings:
@@ -2035,7 +2039,7 @@ def _fetch_history_with_backfill(days, hours):
     # copy, so one worker answered stale in ~10 s and another hung
     # past the page's fetch budget, then flipped to demo). The page
     # keeps its labelled cache/demo set meanwhile.
-    timeout = (BACKEND_CONNECT_TIMEOUT, 30)
+    timeout = (BACKEND_CONNECT_TIMEOUT, 75)  # cold backend wake can exceed 30 s
     result = fetch_from_backend('/api/readings/history', params={'hours': hours, 'limit': 2000}, timeout=timeout)
     rows = _history_rows(result)
     if rows is not None and not rows:
@@ -2338,14 +2342,14 @@ def api_predictions():
             'confidence':                      display_confidence,
             'model_metrics':                   prediction_metrics,
             'prediction_model': {
-                'name': first_present(pred, 'prediction_model_name', 'forecast_model_name', default='Damped Persistence (k=0.70)'),
+                'name': 'Damped persistence (k=0.70)',  # live forecaster; backend legacy model names are not shown
                 'online': pred.get('forecast_is_live') is not False,
                 'status': pred.get('forecast_status'),
                 'confidence': prediction_confidence,
                 'metrics': prediction_metrics,
             },
             'anomaly_model': {
-                'name': first_present(pred, 'anomaly_model_name', default='Isolation Forest (shadow)'),
+                'name': 'Isolation Forest (shadow)',
                 # Truthful IF availability: a null shadow score (IF
                 # unavailable) must not render as an online model.
                 'online': anomaly_score is not None,

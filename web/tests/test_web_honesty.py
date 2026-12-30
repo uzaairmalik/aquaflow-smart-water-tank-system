@@ -236,7 +236,7 @@ def test_no_live_lstm_or_illustrative_claims_in_portal():
               'Expected level (step +6 of 6)',
               'ONNX artifact the API serves',
               '(08 Oct 2026; sensor offline since)',
-              'LSTM (ONNX) shadow/research only']
+              'LSTM (ONNX) shadow/research only', 'GRU + Random Forest', 'below 40%']
     for sub in ('templates', 'static/js', 'showcase'):
         for dirpath, _dirs, files in os.walk(os.path.join(root, sub)):
             for name in files:
@@ -247,3 +247,14 @@ def test_no_live_lstm_or_illustrative_claims_in_portal():
     readme = open(os.path.join(root, 'README.md'), encoding='utf-8').read()
     assert 'damped persistence' in readme
     assert 'ONNX LSTM → Linear Regression fallback' not in readme
+
+
+def test_final_live_defect_guards():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    app = open(os.path.join(root, 'app.py'), encoding='utf-8').read()
+    assert "'name': 'Damped persistence (k=0.70)'" in app
+    assert "merged['lowLevelThreshold'] = 20" in app
+    hist = open(os.path.join(root, 'static/js/history.js'), encoding='utf-8').read()
+    assert 'HIST_FETCH_TIMEOUT_MS = 100000' in hist
+    alerts = open(os.path.join(root, 'static/js/alerts.js'), encoding='utf-8').read()
+    assert 'unread of ${total} total alerts' in alerts

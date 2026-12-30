@@ -438,7 +438,7 @@ function updateCounts() {
 
     const badge = document.getElementById('alertCountBadge');
     if (badge) {
-        badge.textContent = `${unreadCount} unread · ${total} total`;
+        badge.textContent = `${unreadCount} unread of ${total} total alerts`;
         badge.style.color = unreadCount > 0 ? '#f87171' : '#34d399';
     }
 
