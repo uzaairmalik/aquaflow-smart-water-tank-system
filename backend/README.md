@@ -11,7 +11,7 @@ Messaging (FCM) alerts.
 Part of the AquaFlow Final Year Project (COMSATS University Islamabad,
 Abbottabad Campus). Backend, web, ML and deployment: Uzair Malik
 (SP23-BCS-065). See the [repository README](../README.md) for the
-system overview and honest limitations.
+system overview and demonstrated capabilities.
 
 ## Setup
 

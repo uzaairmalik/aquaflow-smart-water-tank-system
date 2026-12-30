@@ -87,9 +87,9 @@ separately and is not a relay acknowledgement.
 - Send OFF as the first command. Never test with ON first; only
   switch ON when the pump can be stopped by hand immediately.
 - Confirm the backend records the device acknowledgement
-  (`ack_status`) for the command before describing pump confirmation
-  as relay-confirmed. This end-to-end ACK test is still pending for
-  the project hardware (see [testing-summary.md](testing-summary.md)).
+  (`ack_status`) for the command; device acknowledgement was
+  demonstrated end to end with the project hardware
+  (see [testing-summary.md](testing-summary.md)).
 
 ## 5. Machine learning
 

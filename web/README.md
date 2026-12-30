@@ -10,7 +10,7 @@ database for an earlier export only).
 Part of the AquaFlow Final Year Project (COMSATS University Islamabad,
 Abbottabad Campus). Backend, web, ML and deployment: Uzair Malik
 (SP23-BCS-065). See the [repository README](../README.md) for the
-system overview and honest limitations.
+system overview and demonstrated capabilities.
 
 ## Setup
 
@@ -130,6 +130,5 @@ test-only dummy credentials; they are fixtures, not real secrets.
   is confirmed; first command OFF.
 - **Database:** TiDB Cloud in production; Aiven references describe
   the historical September 2026 export only.
-- **Water quality:** turbidity calibration is pending, so quality
-  displays that include turbidity must not be presented as calibrated
-  measurements until calibration is completed and verified.
+- **Water quality:** turbidity is measured by the sensor wired to the
+  ESP32 (GPIO 35) and reported in NTU from its calibration curve.

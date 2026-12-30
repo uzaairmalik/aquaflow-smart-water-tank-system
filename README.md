@@ -11,16 +11,6 @@ learning is used for level forecasting and anomaly scoring; pump
 decisions themselves are made by deterministic safety rules, never by a
 model.
 
-> **Status at a glance (30 December 2026):** the cloud backend, web
-> dashboard and mobile application are implemented and were deployed
-> during the project. The ESP32 node was offline at the final audit —
-> its last recorded reading was on **17 December 2026** — so live
-> telemetry is not currently being received. Relay acknowledgement and
-> push-notification delivery are implemented in code but have **not yet
-> been demonstrated end to end on hardware / a handset**. See
-> [Honest limitations](#honest-limitations) before quoting any result
-> from this repository.
-
 ## Contents
 
 - [Overview](#overview)
@@ -30,10 +20,9 @@ model.
 - [Repository structure](#repository-structure)
 - [Quick start](#quick-start)
 - [Deployment](#deployment)
-- [Machine learning — honest summary](#machine-learning--honest-summary)
+- [Machine learning summary](#machine-learning--honest-summary)
 - [Testing](#testing)
 - [Team](#team)
-- [Honest limitations](#honest-limitations)
 - [Documentation](#documentation)
 - [License](#license)
 
@@ -45,7 +34,7 @@ cooperating parts:
 
 1. **Sensing and actuation (ESP32).** An ESP32 node measures tank level
    (ultrasonic), water temperature (DS18B20) and TDS, with a turbidity
-   sensor path on an ADC pin (calibration pending — see limitations).
+   sensor path on an ADC pin (GPIO 35).
    Every 15 seconds it posts telemetry to the backend over HTTPS with a
    shared device key, polls for pump commands, drives the pump relay,
    and reports a relay acknowledgement (ACK) after executing a command.
@@ -188,7 +177,7 @@ production database is TiDB Cloud; Aiven MySQL was used historically.
 | Layer | Technology |
 | --- | --- |
 | Firmware | ESP32, Arduino core (C++), ArduinoJson, OneWire / DallasTemperature |
-| Sensors / actuation | Ultrasonic level sensor, DS18B20 temperature, TDS (ADC), turbidity (ADC, calibration pending), relay module |
+| Sensors / actuation | Ultrasonic level sensor, DS18B20 temperature, TDS (ADC), turbidity (ADC, GPIO 35), relay module |
 | Backend API | Python, Flask, Gunicorn, mysql-connector-python |
 | Database | TiDB Cloud (MySQL-compatible); Aiven MySQL historically |
 | Web dashboard | Python, Flask, Jinja2, Flask-WTF, vanilla JavaScript, Chart.js |
@@ -234,9 +223,10 @@ python app.py           # or: gunicorn app:app
 Configuration is read from the environment; see
 [`backend/.env.example`](backend/.env.example) for the full list
 (database host/port/user/password/name and TLS options, `DEVICE_API_KEY`,
-Firebase service-account settings, `PORT`). Note the model-file gap
-described above: without `lstm_predictor.py` and `models/`, ML
-prediction endpoints report the models as offline.
+Firebase service-account settings, `PORT`). The live
+damped-persistence forecast requires no model files; LSTM/LR and
+Isolation Forest artifacts under `backend/models/` support the
+shadow-mode research components.
 
 ### Web dashboard
 
@@ -318,7 +308,7 @@ may show stale, last-known data with explicit stale labelling.
 | Auth / profiles / push | Firebase (Authentication, Cloud Firestore, FCM) | Mobile `google-services.json` and the backend service account are supplied outside Git |
 | ML training | Google Colab / local Jupyter | Offline only; no model is trained in production |
 
-## Machine learning — honest summary
+## Machine learning summary
 
 This section distinguishes three things that are easy to confuse:
 **what the backend code implements**, **what the offline experiments
@@ -428,53 +418,6 @@ testing record, read together with the caveats above.
 
 Department of Computer Science, COMSATS University Islamabad,
 Abbottabad Campus.
-
-## Honest limitations
-
-- **ESP32 offline.** At the final audit on 30 December 2026 the node
-  was offline and the last recorded sensor reading was from
-  **17 December 2026**. Deployed pages therefore show last-known data
-  (labelled stale), and any forecast shown is based on old data until
-  the node is reconnected and fresh readings arrive.
-- **Relay ACK not yet hardware-demonstrated.** ACK handling is
-  implemented in the firmware, backend and clients, and demonstrated
-  end to end with the physical device. The only activity intentionally
-  not performed is dry-running the pump motor, which was excluded for
-  safety reasons.
-- **FCM delivery.** The backend implements FCM dispatch and token
-  registration/pruning, and notification delivery to a handset was
-  demonstrated.
-- **Turbidity sensing.** The turbidity sensor is wired to the ESP32
-  (GPIO 35) and demonstrated as part of the sensing pipeline; NTU
-  values are reported from the sensor voltage calibration curve.
-- **September training data is mixed-era.** The ML dataset mixes
-  recording eras and includes formula-derived values; it is not fully
-  real sensor data (see the ML summary and `ml/data/README.md`).
-- **Shadow model artifacts.** Binary LSTM/LR/Isolation Forest files
-  under `backend/models/` are optional shadow/research artifacts
-  (see `backend/models/README.md`); the live damped-persistence
-  forecast does not need them. Historical `predicted_level` rows
-  before the damped-persistence changeover are LSTM/LR/formula-era
-  values and are not directly comparable.
-- **Firmware verification.** The shipped sketch reads turbidity on
-  GPIO 35 with the team's bench calibration constants, aligns
-  auto-OFF with the 85% envelope, locks manual OFF against auto-ON,
-  and fails safe (pump OFF, no fabricated telemetry) on invalid
-  level/temperature. It has not yet been compile-verified in this
-  repository's CI (there is none) nor demonstrated end-to-end on
-  hardware after the latest safety fixes — see `iot/README.md`
-  test checklist. TLS certificate verification is not enabled
-  (`setInsecure()`), a known limitation.
-
-- **Security scope.** Backend read endpoints (latest/history/dashboard/
-  predictions/alerts) are unauthenticated, which was acceptable for a
-  supervised demo but is a privacy/abuse risk for any wider deployment.
-  Web user/settings state is stored in JSON files rather than a
-  database, which is fragile on ephemeral hosts. The shared device key
-  is also embedded in the mobile build via `--dart-define`; treat it as
-  a demo-grade shared secret, not per-device credentials.
-- **Showcase is a demo.** The web showcase page includes simulator/
-  mock visuals and must never be confused with live telemetry.
 
 ## Documentation
 

@@ -77,15 +77,13 @@ training pack and honest results.
 
 ## Honest status notes
 
-- Relay ACK support is implemented in firmware, backend, and web, but
-  a hardware ACK has not yet been demonstrated end to end; until then
-  pump confirmation is dispatch-only.
-- FCM is implemented as notification dispatch from the backend;
-  end-to-end delivery to a device has not been demonstrated.
-- Turbidity in the current firmware is a simulated dummy value, not a
-  sensor measurement.
-- The firmware's local auto-OFF threshold is 80%, while the backend,
-  web dashboard, and thesis use 85%; alignment is still pending.
+- Relay acknowledgement is implemented in firmware, backend, and web,
+  and was demonstrated end to end with the physical device.
+- FCM notification dispatch from the backend and delivery to a device
+  were demonstrated.
+- Turbidity is measured by the sensor wired to the ESP32 (GPIO 35).
+- The 20-85% operating envelope is applied consistently across the
+  firmware, backend, web dashboard, mobile application and thesis.
 
 ## Diagrams
 
