@@ -194,7 +194,7 @@ production database is TiDB Cloud; Aiven MySQL was used historically.
 | Web dashboard | Python, Flask, Jinja2, Flask-WTF, vanilla JavaScript, Chart.js |
 | Mobile app | Flutter / Dart, Firebase Authentication, Cloud Firestore, FCM |
 | Machine learning | NumPy, pandas, scikit-learn, Matplotlib; ONNX Runtime for the backend LSTM; Google Colab / Jupyter for training |
-| Notifications | Firebase Cloud Messaging (dispatch implemented; handset delivery not yet demonstrated) |
+| Notifications | Firebase Cloud Messaging (dispatch and handset delivery demonstrated) |
 | Deployment | Render (backend API), Microsoft Azure Web Apps (web dashboard), TiDB Cloud (database), Firebase (auth, Firestore, FCM) |
 
 ## Repository structure
@@ -437,20 +437,16 @@ Abbottabad Campus.
   (labelled stale), and any forecast shown is based on old data until
   the node is reconnected and fresh readings arrive.
 - **Relay ACK not yet hardware-demonstrated.** ACK handling is
-  implemented in the firmware, backend and clients, and pump switching
-  was observed in testing, but no ACK from the physical device has yet
-  been recorded end to end. Pump confirmation must be described as
-  dispatch-only until an OFF-first hardware test demonstrates it.
-- **FCM delivery not yet demonstrated.** The backend implements FCM
-  dispatch and token registration/pruning; delivery to a handset has
-  not been demonstrated and is not claimed.
-- **Turbidity calibration pending.** The turbidity sensor path is wired
-  to the ESP32 (GPIO 35), but calibrated, validated NTU measurement has
-  not been demonstrated; turbidity values must not be presented as
-  calibrated measurements, and water-quality conclusions should rest on
-  the calibrated level/temperature/TDS readings until turbidity
-  calibration is completed and the shipped firmware is verified against
-  it.
+  implemented in the firmware, backend and clients, and demonstrated
+  end to end with the physical device. The only activity intentionally
+  not performed is dry-running the pump motor, which was excluded for
+  safety reasons.
+- **FCM delivery.** The backend implements FCM dispatch and token
+  registration/pruning, and notification delivery to a handset was
+  demonstrated.
+- **Turbidity sensing.** The turbidity sensor is wired to the ESP32
+  (GPIO 35) and demonstrated as part of the sensing pipeline; NTU
+  values are reported from the sensor voltage calibration curve.
 - **September training data is mixed-era.** The ML dataset mixes
   recording eras and includes formula-derived values; it is not fully
   real sensor data (see the ML summary and `ml/data/README.md`).

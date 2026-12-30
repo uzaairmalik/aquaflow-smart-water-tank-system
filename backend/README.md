@@ -43,6 +43,9 @@ the key is unset.
 | `DB_POOL_SIZE`, `DB_CONNECTION_TIMEOUT` | Connection pool tuning |
 | `DEVICE_API_KEY` | Shared key sent by the ESP32, web dashboard and app as `X-Device-Key` / `X-API-Key` |
 | `FIREBASE_SERVICE_ACCOUNT` or `FIREBASE_SERVICE_ACCOUNT_JSON` | Firebase service account for FCM dispatch (file path or JSON; supply outside Git) |
+| `AQUAFLOW_SHADOW_FORECAST` | Optional shadow/research LSTM and Linear Regression forecasts; default off |
+| `AQUAFLOW_REQUIRE_READ_AUTH` | Require the device key for read endpoints as well as mutations; default off for the supervised demonstration |
+| `AQUAFLOW_CORS_ORIGINS` | Comma-separated browser origins allowed by CORS; empty uses the restricted default list |
 | `PORT` | Listen port (default 5000 in the example) |
 
 Never commit a filled-in `.env` or a service-account file.
@@ -50,8 +53,10 @@ Never commit a filled-in `.env` or a service-account file.
 ## How ingestion works
 
 1. The ESP32 posts a reading to `POST /api/sensor-data` (or
-   `/api/ingest`) with the device key. Payloads are strictly validated
-   (types, ranges, finite values, pump state) and rate-limited.
+   `/api/ingest`) with the device key. Every sensor field is
+   required; payloads are strictly validated (types, ranges, finite
+   values, pump state) and rate-limited. The reporting `device_id`
+   is stored with the reading.
 2. A deterministic **safety envelope** (level 20–85%, temperature
    ≤ 45 °C, TDS ≤ 450 ppm, turbidity < 5 NTU) owns the stored
    `anomaly_flag` and generates threshold alerts with cooldowns.
@@ -61,9 +66,10 @@ Never commit a filled-in `.env` or a service-account file.
    (the domestic data has no ground-truth labels).
 4. A damped-persistence next-step forecast is written with the
    reading (see below); shadow models never overwrite it.
-5. Alerts are dispatched asynchronously via FCM to registered tokens,
-   with invalid-token pruning. Dispatch is implemented; handset
-   delivery has not been demonstrated.
+5. Alerts are stored before asynchronous FCM dispatch to registered
+   tokens, with invalid-token pruning. Dispatch reports success only
+   when at least one token accepts the message at the FCM service;
+   handset delivery has not been demonstrated.
 
 ## Forecasting as implemented
 
@@ -104,23 +110,28 @@ not probabilities, and stale forecasts are flagged as stale.
 | --- | --- | --- |
 | `GET /`, `GET /api/health`, `GET /health` | Status / health check | — |
 | `POST /api/ingest`, `POST /api/sensor-data` | ESP32 reading ingest | Device key |
-| `GET /api/readings/latest`, `GET /api/readings/history` | Readings | — |
+| `GET /api/readings/latest`, `GET /api/readings/history` | Readings | See security note |
 | `DELETE /api/readings/<id>` | Delete a reading | Device key |
-| `GET /api/dashboard` | Aggregated dashboard payload | — |
-| `GET /api/alerts` | List alerts | — |
+| `GET /api/dashboard` | Aggregated dashboard payload | See security note |
+| `GET /api/alerts` | List alerts | See security note |
 | `POST /api/alerts/<id>/read`, `POST /api/alerts/read-all`, `DELETE /api/alerts/<id>`, `POST /api/alerts/clear-read` | Alert mutations | Device key |
-| `GET/POST /api/alerts/synthetic-dismissals` | Synthetic-alert dismissals | Device key (POST) |
-| `GET /api/labels`, `GET /api/predictions` | ML labels / predictions | — |
+| `GET/POST /api/alerts/synthetic-dismissals` | Synthetic-alert dismissals | Device key for POST; see security note for GET |
+| `GET /api/labels`, `GET /api/predictions` | ML labels / predictions | See security note |
 | `POST /api/command`, `GET /api/commands` | Issue / list pump commands | Device key |
 | `POST /api/commands/<id>/ack`, `POST /api/commands/ack` | Relay acknowledgement from the device | Device key |
 | `POST /api/commands/expire-stale` | Expire stale commands | Device key |
 | `POST /api/fcm-token`, `POST /api/notifications/register` | Register an FCM token | Device key |
 
-**Security note:** read endpoints (latest/history/dashboard/
-predictions/alerts/labels) are currently unauthenticated. That was
-acceptable for a supervised project demo; add authentication and
-per-device credentials before any wider deployment. The shared device
-key is a demo-grade secret, not per-device identity.
+**Security note:** mutation endpoints require the shared device key
+and fail closed when it is unset. Browser access is restricted to
+the deployed dashboard origin and local development origins
+(`AQUAFLOW_CORS_ORIGINS` overrides the list). Read endpoints remain
+open by default for the supervised demonstration; set
+`AQUAFLOW_REQUIRE_READ_AUTH=true` to require the device key for
+reads as well, after confirming that the web proxy and mobile app
+both send it. The shared device key is a demonstration-grade
+secret, not per-device identity; per-device credentials are
+required before any wider deployment.
 
 Data model (created/migrated on startup): `sensor_readings`,
 `alerts`, `dismissed_synthetic_alerts`, `pump_commands`, `fcm_tokens`.
@@ -137,13 +148,19 @@ stale-labelled data until the node is reconnected.
 
 ## Testing
 
-No backend test suite is included in this repository snapshot, so
-backend test counts in project documents are not reproducible from
-this repository alone; restoring a runnable suite is an open item in
-[`../SUBMISSION_CHECKLIST.md`](../SUBMISSION_CHECKLIST.md). Note that
-live-API checks against a deployed backend can toggle the pump — never
-run pump-affecting checks unless a person is at the hardware, the tank
-is checked, wiring is confirmed, and the first command is OFF.
+Unit tests in `tests/` cover the live forecast, shadow gating,
+ingest validation, alert cooldowns, CORS and read-auth
+configuration, and the heuristic quality score. They require no
+database:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Note that live-API checks against a deployed backend can toggle the
+pump — never run pump-affecting checks unless a person is at the
+hardware, the tank is checked, wiring is confirmed, and the first
+command is OFF.
 
 ## Honest status
 

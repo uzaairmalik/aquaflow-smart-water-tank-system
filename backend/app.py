@@ -25,8 +25,54 @@ warnings.filterwarnings(
     "ignore", message="X does not have valid feature names.*",
     category=UserWarning)
 
+def _env_flag(env, name):
+    """True only for explicit 1/true/yes/on values (default off)."""
+    return str(env.get(name, "")).strip().lower() in {
+        "1", "true", "yes", "on"}
+
+
+# Browser access is restricted to the deployed dashboard origin and
+# local development origins. Native clients (ESP32, mobile app) and
+# the dashboard's server-side proxy are not subject to CORS. Override
+# with AQUAFLOW_CORS_ORIGINS (comma-separated) when the dashboard
+# origin changes; do not restore a wildcard origin in production.
+DEFAULT_CORS_ORIGINS = [
+    "https://aquaflow-web-h7e2baakhhd7b9d7.westus3-01.azurewebsites.net",
+    "http://localhost:5000",
+    "http://127.0.0.1:5000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+
+
+def cors_origins(env=None):
+    """Configured CORS origins, or the restricted default list."""
+    env = os.environ if env is None else env
+    raw = str(env.get("AQUAFLOW_CORS_ORIGINS", "")).strip()
+    if raw:
+        return [origin.strip() for origin in raw.split(",")
+                if origin.strip()]
+    return list(DEFAULT_CORS_ORIGINS)
+
+
+READ_AUTH_ENV_VAR = "AQUAFLOW_REQUIRE_READ_AUTH"
+
+
+def read_auth_required(env=None):
+    """Whether read endpoints require the device key.
+
+    Default off for compatibility with the supervised demonstration
+    clients. The web proxy and the mobile app already send the key,
+    so production deployments should set
+    AQUAFLOW_REQUIRE_READ_AUTH=true after confirming that the key is
+    configured in both clients.
+    """
+    env = os.environ if env is None else env
+    return _env_flag(env, READ_AUTH_ENV_VAR)
+
+
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=cors_origins())
 # Safe hardening (2026-12-19): cap request bodies (largest legit payload
 # is an FCM registration, well under 1 KB) and never cache API responses.
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -163,6 +209,10 @@ def disabled_shadow_forecast() -> dict:
     return {"status": "disabled", "is_live_forecast": False}
 
 
+# Historical weak-label provenance only: reading-ID ranges from the
+# September-October 2026 export that were manually identified as
+# sensor-fault episodes for offline labelling. These ranges are not a
+# general fault-detection rule and must not be presented as one.
 FAULT_EPISODE_ID_RANGES = [
     (10193, 10259),
     (10262, 10276),
@@ -243,15 +293,35 @@ def weak_label_for(row):
 _ALERT_LOCK = threading.Lock()
 
 
-def is_alert_allowed(category: str) -> bool:
-    """Return True if cooldown has elapsed for the given alert category, then updates timestamp."""
+def is_alert_allowed(category: str):
+    """Reserve the alert cooldown for a category.
+
+    Returns the reservation timestamp (truthy) when the cooldown has
+    elapsed, otherwise False. If the alert cannot be stored, the
+    caller must release the reservation with
+    release_alert_cooldown() so a failed write does not suppress the
+    next legitimate alert for five minutes.
+    """
     with _ALERT_LOCK:
         now = time.time()
         last_sent = ALERT_COOLDOWNS.get(category, 0)
         if now - last_sent >= ALERT_COOLDOWN_SECONDS:
             ALERT_COOLDOWNS[category] = now
-            return True
+            return now
         return False
+
+
+def release_alert_cooldown(category: str, reserved_at) -> None:
+    """Undo a cooldown reservation made by is_alert_allowed().
+
+    Only the reservation that is still current is released, so a
+    newer reservation for the same category is never cleared.
+    """
+    if not reserved_at:
+        return
+    with _ALERT_LOCK:
+        if ALERT_COOLDOWNS.get(category) == reserved_at:
+            del ALERT_COOLDOWNS[category]
 
 
 from concurrent.futures import ThreadPoolExecutor
@@ -351,6 +421,33 @@ def verify_device_access(req):
     return hmac.compare_digest(key, DEVICE_API_KEY)
 
 
+# Read endpoints expose household telemetry and alert history. They
+# remain open by default for the supervised demonstration, and are
+# protected by the same device key when
+# AQUAFLOW_REQUIRE_READ_AUTH=true (see read_auth_required()).
+READ_ENDPOINT_PATHS = {
+    "/api/readings/latest",
+    "/api/readings/history",
+    "/api/dashboard",
+    "/api/predictions",
+    "/api/alerts",
+    "/api/labels",
+    "/api/alerts/synthetic-dismissals",
+}
+
+
+@app.before_request
+def _guard_read_endpoints():
+    if (request.method == "GET"
+            and request.path in READ_ENDPOINT_PATHS
+            and read_auth_required()
+            and not verify_device_access(request)):
+        return jsonify({
+            "error": "Unauthorized: Invalid or missing "
+                     "X-Device-Key / X-API-Key"}), 401
+    return None
+
+
 # ── Per-Device Ingest Rate Limit ─────────────────────────────────────
 # The ESP32 posts one reading every 9 s. A faulty or rogue device that
 # posts in a tight loop could flood MySQL with writes, so each caller
@@ -441,18 +538,25 @@ def send_fcm_notification(title, body, notification_type="general", extra_data=N
                         firebase_admin.initialize_app(cred)
                     except Exception as fb_err:
                         logger.warning(f"Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON: {fb_err}")
-                        return
+                        return {"success": False, "sent": 0, "failed": 0,
+                                "message": "FCM credentials are invalid"}
                 else:
+                    # No default credential filename: service-account
+                    # material must be supplied through the environment,
+                    # never assumed to exist in the repository.
                     service_account_path = os.environ.get(
-                        "FIREBASE_SERVICE_ACCOUNT",
-                        "aquaflow-7c0c9-firebase-adminsdk-fbsvc-1e2941526f.json"
-                    )
-                    if os.path.exists(service_account_path):
+                        "FIREBASE_SERVICE_ACCOUNT", "")
+                    if service_account_path and os.path.exists(
+                            service_account_path):
                         cred = credentials.Certificate(service_account_path)
                         firebase_admin.initialize_app(cred)
                     else:
-                        logger.warning(f"Firebase credentials not found at {service_account_path}. FCM push disabled.")
-                        return
+                        logger.warning(
+                            "Firebase credentials are not configured. "
+                            "FCM dispatch is disabled.")
+                        return {"success": False, "sent": 0, "failed": 0,
+                                "message": "FCM credentials are not "
+                                           "configured"}
 
         conn = get_db()
         cur = conn.cursor(dictionary=True)
@@ -466,7 +570,8 @@ def send_fcm_notification(title, body, notification_type="general", extra_data=N
 
         if not rows:
             logger.info("No FCM tokens found")
-            return {"success": False, "sent": 0, "message": "No FCM tokens found"}
+            return {"success": False, "sent": 0, "failed": 0,
+                    "message": "No FCM tokens found"}
 
         data_payload = {
             "type": str(notification_type),
@@ -525,11 +630,16 @@ def send_fcm_notification(title, body, notification_type="general", extra_data=N
                         safe_close(cleanup_cur, cleanup_conn)
 
         logger.info(f"FCM sent: {sent_count}, failed: {failed_count}")
-        return {"success": True, "sent": sent_count, "failed": failed_count}
+        # Success means at least one handset token accepted the
+        # message at the FCM service. Reporting success when every
+        # send failed would overstate delivery evidence.
+        return {"success": sent_count > 0, "sent": sent_count,
+                "failed": failed_count}
 
     except Exception as e:
         logger.error(f"FCM notification error: {e}")
-        return {"success": False, "sent": 0, "error": str(e)}
+        return {"success": False, "sent": 0, "failed": 0,
+                "error": str(e)}
 
     finally:
         safe_close(cur, conn)
@@ -753,6 +863,7 @@ def init_db():
         cur.execute("""
             CREATE TABLE IF NOT EXISTS sensor_readings (
                 id INT AUTO_INCREMENT PRIMARY KEY,
+                device_id VARCHAR(100) NULL,
                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
                 water_level FLOAT,
                 tds FLOAT,
@@ -770,6 +881,8 @@ def init_db():
         ensure_column(cur, "sensor_readings", "predicted_level", "FLOAT NULL")
         ensure_column(cur, "sensor_readings", "anomaly_flag", "TINYINT(1) DEFAULT 0")
         ensure_column(cur, "sensor_readings", "anomaly_score", "FLOAT DEFAULT 0")
+        ensure_column(cur, "sensor_readings", "device_id",
+                      "VARCHAR(100) NULL")
 
         cur.execute("""
             CREATE TABLE IF NOT EXISTS alerts (
@@ -815,13 +928,31 @@ def init_db():
         cur.execute("""
             CREATE TABLE IF NOT EXISTS fcm_tokens (
                 id INT AUTO_INCREMENT PRIMARY KEY,
-                token VARCHAR(255) NOT NULL UNIQUE,
+                token VARCHAR(512) NOT NULL UNIQUE,
                 device_id VARCHAR(100),
                 platform VARCHAR(30),
                 last_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
+
+        # Widen pre-existing token columns: registration tokens can
+        # exceed 255 characters, and a truncated insert must never be
+        # reported to the client as a server error.
+        cur.execute("""
+            SELECT CHARACTER_MAXIMUM_LENGTH
+            FROM information_schema.columns
+            WHERE table_schema = DATABASE()
+              AND table_name = 'fcm_tokens'
+              AND column_name = 'token'
+        """)
+        token_width_row = cur.fetchone()
+        if token_width_row and token_width_row[0] is not None \
+                and int(token_width_row[0]) < 512:
+            cur.execute(
+                "ALTER TABLE fcm_tokens "
+                "MODIFY COLUMN token VARCHAR(512) NOT NULL")
+            logger.info("Migrated fcm_tokens.token to VARCHAR(512)")
 
         ensure_index(cur, "sensor_readings", "idx_sensor_timestamp", "timestamp")
         ensure_index(cur, "sensor_readings", "idx_sensor_anomaly", "anomaly_flag")
@@ -925,6 +1056,22 @@ def validate_esp32_payload(payload):
     if not isinstance(payload, dict):
         return None, "JSON body must be an object"
 
+    # Every sensor field is required. Missing fields previously
+    # defaulted to zero, so an empty payload was stored as an
+    # all-zero reading instead of being rejected.
+    required_aliases = {
+        "level_pct": ("level_pct", "water_level"),
+        "tds_raw": ("tds_raw", "tds"),
+        "turbidity_v": ("turbidity_v", "turbidity"),
+        "temp_c": ("temp_c", "temperature_c", "temperature"),
+        "pump": ("pump", "pump_status"),
+    }
+    missing = [name for name, aliases in required_aliases.items()
+               if all(payload.get(alias) is None for alias in aliases)]
+    if missing:
+        return None, ("Missing required sensor fields: "
+                      + ", ".join(missing))
+
     # Booleans are not numbers here: float(True)==1.0 would silently
     # turn a malformed payload into a plausible reading.
     numeric_fields = (
@@ -941,7 +1088,8 @@ def validate_esp32_payload(payload):
 
     try:
         cleaned = {
-            "device_id": str(payload.get("device_id", "esp32_01")),
+            "device_id": str(
+                payload.get("device_id", "esp32_01"))[:100],
             "level_pct": float(numeric_fields[0]),
             "tds_raw": float(numeric_fields[1]),
             "turbidity_v": float(numeric_fields[2]),
@@ -989,12 +1137,32 @@ def convert_esp32(payload):
 @app.route("/health", methods=["GET"])
 def health():
     db_ok = check_db_connection()
+    db_timezone = None
+    if db_ok:
+        # Report the database session timezone so deployment checks
+        # can verify stored timestamps against the clients'
+        # UTC-based display conversion instead of assuming it.
+        tz_conn = None
+        tz_cur = None
+        try:
+            tz_conn = get_db()
+            tz_cur = tz_conn.cursor()
+            tz_cur.execute("SELECT @@session.time_zone")
+            tz_row = tz_cur.fetchone()
+            db_timezone = tz_row[0] if tz_row else None
+        except Exception as tz_error:
+            logger.warning(f"DB timezone check failed: {tz_error}")
+        finally:
+            safe_close(tz_cur, tz_conn)
     shadow_models_ok = (lstm_predictor.is_loaded or lr_model is not None) and iso_model is not None and scaler is not None
     shadow_enabled = shadow_forecast_enabled()
 
     return jsonify({
         "status": "ok" if db_ok else "degraded",
         "db_connected": db_ok,
+        "db_session_timezone": db_timezone,
+        "read_auth_required": read_auth_required(),
+        "cors_restricted": True,
         "forecast_method": "damped_persistence",
         "forecast_k": DAMPED_PERSISTENCE_K,
         "forecast_horizon_seconds": FORECAST_STEP_SECONDS,
@@ -1018,7 +1186,7 @@ def health():
         "timestamp": datetime.utcnow().isoformat()
         # NOTE: always 200 — this is a liveness probe. DB outages report as
         # "degraded" in the body; a 503 here would make Render restart a healthy
-        # process during a brief Aiven blip (restart cascade).
+        # process during a brief database blip (restart cascade).
     }), 200
 
 
@@ -1027,6 +1195,8 @@ def health():
 def ingest():
     conn = None
     cur = None
+    reserved_cooldowns = []
+    pending_notifications = []
 
     try:
         if not verify_device_access(request):
@@ -1140,10 +1310,12 @@ def ingest():
 
         cur.execute("""
             INSERT INTO sensor_readings
-                (water_level, tds, turbidity, temperature, pump_status,
-                 anomaly_flag, anomaly_score, predicted_level)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                (device_id, water_level, tds, turbidity, temperature,
+                 pump_status, anomaly_flag, anomaly_score,
+                 predicted_level)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (
+            raw["device_id"],
             data["water_level"],
             data["tds"],
             data["turbidity"],
@@ -1160,7 +1332,8 @@ def ingest():
         current_level = float(data.get("water_level", 0))
         current_turbidity = float(data.get("turbidity", 0))
 
-        if anomaly_flag and is_alert_allowed("ANOMALY"):
+        if anomaly_flag and (reserved_anomaly := is_alert_allowed("ANOMALY")):
+            reserved_cooldowns.append(("ANOMALY", reserved_anomaly))
             alert_message = (
                 f"Anomaly detected — level {current_level:.1f}%, "
                 f"temp {data['temperature']:.1f}°C"
@@ -1171,7 +1344,7 @@ def ingest():
                 VALUES (%s, %s, %s)
             """, ("ANOMALY", alert_message, reading_id))
 
-            _send_fcm_async(
+            pending_notifications.append(dict(
                 title="🚨 AquaFlow Alert",
                 body=alert_message,
                 notification_type="level_critical",
@@ -1181,12 +1354,13 @@ def ingest():
                     "water_level": round(current_level, 2),
                     "temperature": round(data["temperature"], 2)
                 }
-            )
+            ))
 
         # Alert thresholds derive from PROTOTYPE_ENVELOPE (single source of truth):
         # an alert fires exactly when the reading leaves the normal envelope,
         # so "anomaly" and "*_alert" can never contradict each other.
-        if current_tds > PROTOTYPE_ENVELOPE["tds_max"] and is_alert_allowed("TDS_HIGH"):
+        if current_tds > PROTOTYPE_ENVELOPE["tds_max"] and (reserved_tds_high := is_alert_allowed("TDS_HIGH")):
+            reserved_cooldowns.append(("TDS_HIGH", reserved_tds_high))
             alert_message = f"High TDS detected — {current_tds:.1f} ppm"
 
             cur.execute("""
@@ -1194,7 +1368,7 @@ def ingest():
                 VALUES (%s, %s, %s)
             """, ("TDS_HIGH", alert_message, reading_id))
 
-            _send_fcm_async(
+            pending_notifications.append(dict(
                 title="🚨 Contaminated Water Alert",
                 body=alert_message,
                 notification_type="quality_critical",
@@ -1203,9 +1377,10 @@ def ingest():
                     "alert_type": "TDS_HIGH",
                     "tds": round(current_tds, 2)
                 }
-            )
+            ))
 
-        if current_turbidity >= PROTOTYPE_ENVELOPE["turbidity_max"] and is_alert_allowed("TURBIDITY_HIGH"):
+        if current_turbidity >= PROTOTYPE_ENVELOPE["turbidity_max"] and (reserved_turbidity_high := is_alert_allowed("TURBIDITY_HIGH")):
+            reserved_cooldowns.append(("TURBIDITY_HIGH", reserved_turbidity_high))
             alert_message = f"High turbidity detected — {current_turbidity:.2f} NTU"
 
             cur.execute("""
@@ -1213,7 +1388,7 @@ def ingest():
                 VALUES (%s, %s, %s)
             """, ("TURBIDITY_HIGH", alert_message, reading_id))
 
-            _send_fcm_async(
+            pending_notifications.append(dict(
                 title="🚨 Water Quality Alert",
                 body=alert_message,
                 notification_type="quality_warning",
@@ -1222,13 +1397,20 @@ def ingest():
                     "alert_type": "TURBIDITY_HIGH",
                     "turbidity": round(current_turbidity, 2)
                 }
-            )
+            ))
 
         conn.commit()
+
+        # Push notifications are dispatched only after the reading
+        # and its alerts have been stored, so a storage failure can
+        # never announce an alert that does not exist.
+        for notification in pending_notifications:
+            _send_fcm_async(**notification)
 
         return jsonify({
             "status": "ok",
             "reading_id": reading_id,
+            "device_id": raw["device_id"],
             "anomaly": bool(anomaly_flag),
             "anomaly_score": round(anomaly_score, 4) if anomaly_score is not None else None,
             "anomaly_score_status": anomaly_score_status,
@@ -1254,6 +1436,8 @@ def ingest():
         }), 201
 
     except Exception as e:
+        for category, reserved_at in reserved_cooldowns:
+            release_alert_cooldown(category, reserved_at)
         logger.error(f"Ingest error: {e}")
         return _server_error(e)
 
@@ -1270,8 +1454,9 @@ def latest_reading():
         cur = conn.cursor(dictionary=True)
 
         cur.execute("""
-            SELECT id, timestamp, water_level, tds, turbidity, temperature,
-                   pump_status, anomaly_flag, anomaly_score, predicted_level
+            SELECT id, device_id, timestamp, water_level, tds, turbidity,
+                   temperature, pump_status, anomaly_flag, anomaly_score,
+                   predicted_level
             FROM sensor_readings
             ORDER BY timestamp DESC, id DESC
             LIMIT 1
@@ -1492,19 +1677,21 @@ def history():
         limit = _get_int_param("limit", 500, minimum=1, maximum=5000)
         if hours is None or limit is None:
             return jsonify({"error": "hours/limit must be integers"}), 400
-        since = datetime.utcnow() - timedelta(hours=hours)
-
         conn = get_db()
         cur = conn.cursor(dictionary=True)
 
+        # The window is evaluated in database time so it always
+        # matches the stored timestamps, whatever the database
+        # session timezone is configured to.
         cur.execute("""
-            SELECT id, timestamp, water_level, tds, turbidity, temperature,
-                   pump_status, anomaly_flag, anomaly_score, predicted_level
+            SELECT id, device_id, timestamp, water_level, tds, turbidity,
+                   temperature, pump_status, anomaly_flag, anomaly_score,
+                   predicted_level
             FROM sensor_readings
-            WHERE timestamp >= %s
+            WHERE timestamp >= NOW() - INTERVAL %s HOUR
             ORDER BY timestamp DESC, id DESC
             LIMIT %s
-        """, (since, limit))
+        """, (hours, limit))
 
         rows = cur.fetchall()
 
@@ -1551,8 +1738,9 @@ def labels():
         conn = get_db()
         cur = conn.cursor(dictionary=True)
         cur.execute("""
-            SELECT id, timestamp, water_level, tds, turbidity, temperature,
-                   pump_status, anomaly_flag, anomaly_score, predicted_level
+            SELECT id, device_id, timestamp, water_level, tds, turbidity,
+                   temperature, pump_status, anomaly_flag, anomaly_score,
+                   predicted_level
             FROM sensor_readings
             WHERE id BETWEEN %s AND %s
             ORDER BY id ASC
@@ -1578,6 +1766,28 @@ def labels():
         return _server_error(e)
     finally:
         safe_close(cur, conn)
+
+
+def heuristic_quality_score(tds, turbidity):
+    """Heuristic water-quality score, or (None, status) on fault.
+
+    A TDS reading of zero indicates a disconnected or faulted probe
+    in this deployment, not perfect water, so no score is reported.
+    The score itself is an uncalibrated heuristic, not a calibrated
+    water-quality index.
+    """
+    try:
+        tds_value = float(tds)
+        turbidity_value = float(turbidity)
+    except (TypeError, ValueError):
+        return None, "unavailable_invalid_reading"
+    if not math.isfinite(tds_value) or not math.isfinite(turbidity_value):
+        return None, "unavailable_invalid_reading"
+    if tds_value <= 0:
+        return None, "unavailable_sensor_fault_suspected"
+    score = max(0, min(100, 100 - (tds_value / 10)
+                       - (turbidity_value * 3)))
+    return round(score, 1), "heuristic_uncalibrated"
 
 
 @app.route("/api/predictions", methods=["GET"])
@@ -1681,7 +1891,8 @@ def predictions():
             forecast_ts = reading_ts + timedelta(seconds=FORECAST_STEP_SECONDS)
         else:
             forecast_ts = datetime.utcnow() + timedelta(seconds=FORECAST_STEP_SECONDS)
-        quality = max(0, min(100, 100 - (current_tds / 10) - (current_turb * 3)))
+        quality, quality_status = heuristic_quality_score(
+            current_tds, current_turb)
 
         def _next_step(pump_state):
             # Same level for both pump labels: damped persistence is not
@@ -1694,7 +1905,7 @@ def predictions():
                 "pump_conditioned": False,
                 "method":          "damped_persistence",
                 "is_live":         forecast_is_live,
-                "quality_score":   round(quality, 1),
+                "quality_score":   quality,
             }]
 
         pump_on_forecast  = _next_step(pump_state=1)
@@ -1810,7 +2021,12 @@ def predictions():
             "risk_level": risk_level,
             "confidence": confidence,
             "confidence_type": "heuristic_risk_band_not_probability",
-            "quality_score_type": "heuristic",
+            "quality_score": quality,
+            "quality_score_status": quality_status,
+            "quality_score_type": "heuristic_uncalibrated",
+            "estimated_fill_rate_pct_per_min": 2.2,
+            "estimated_fill_status":
+                "heuristic_assumed_rate_not_measured",
             "fill_target_level_pct": 85,
             "reading_id": row.get("id"),
             "reading_timestamp": reading_ts.isoformat()
@@ -1864,8 +2080,9 @@ def dashboard():
         cur = conn.cursor(dictionary=True)
 
         cur.execute("""
-            SELECT id, timestamp, water_level, tds, turbidity, temperature,
-                   pump_status, anomaly_flag, anomaly_score, predicted_level
+            SELECT id, device_id, timestamp, water_level, tds, turbidity,
+                   temperature, pump_status, anomaly_flag, anomaly_score,
+                   predicted_level
             FROM sensor_readings
             ORDER BY timestamp DESC, id DESC
             LIMIT 1
@@ -1877,8 +2094,8 @@ def dashboard():
             SELECT COUNT(*) AS cnt
             FROM sensor_readings
             WHERE anomaly_flag = 1
-              AND timestamp >= %s
-        """, (datetime.utcnow() - timedelta(hours=24),))
+              AND timestamp >= NOW() - INTERVAL 24 HOUR
+        """)
 
         anomalies_24h = cur.fetchone()["cnt"]
 
@@ -1928,6 +2145,14 @@ def dashboard():
 PUMP_ON_MAX_READING_AGE_SECONDS = 120
 PUMP_ON_MAX_LEVEL_PCT = 85.0
 PUMP_COMMAND_AUTO_EXPIRE_MINUTES = 2
+
+# Pump command arbitration is serialised within the process. The
+# deployment runs a single Gunicorn worker, so this lock prevents
+# concurrent ON commands from both passing the pending-command check
+# and prevents an acknowledgement from racing command expiry. A
+# multi-instance deployment would additionally require transactional
+# arbitration in the database.
+_PUMP_COMMAND_LOCK = threading.Lock()
 
 
 def _auto_expire_old_commands(cur):
@@ -2012,6 +2237,7 @@ def _pump_on_rejection(latest, pending_on_id=None):
 def pump_command():
     conn = None
     cur = None
+    lock_acquired = False
 
     try:
         if not verify_device_access(request):
@@ -2040,6 +2266,8 @@ def pump_command():
         except (TypeError, ValueError):
             response_time_ms = 0
 
+        _PUMP_COMMAND_LOCK.acquire()
+        lock_acquired = True
         conn = get_db()
         cur = conn.cursor(dictionary=True)
 
@@ -2049,8 +2277,9 @@ def pump_command():
 
         cancelled_pending_on = 0
         if command == "OFF":
-            # OFF priority: expire any pending ON first, in the same
-            # transaction as the OFF insert below, so the ESP32 can
+            # OFF priority: expire any pending ON first, under the
+            # arbitration lock with the OFF insert below, so the
+            # ESP32 can
             # never see an actionable ON newer than this OFF decision.
             # OFF itself is never rejected (no reading/stale/full/
             # already-off checks).
@@ -2114,6 +2343,8 @@ def pump_command():
 
     finally:
         safe_close(cur, conn)
+        if lock_acquired:
+            _PUMP_COMMAND_LOCK.release()
 
 
 @app.route("/api/commands", methods=["GET"])
@@ -2198,6 +2429,7 @@ def ack_pump_command(command_id=None):
     """
     conn = None
     cur = None
+    lock_acquired = False
     try:
         if not verify_device_access(request):
             return jsonify({"error": "Unauthorized: Invalid or missing X-Device-Key / X-API-Key"}), 401
@@ -2216,6 +2448,8 @@ def ack_pump_command(command_id=None):
         # Exactly int 0/1: bool/float/str are rejected, never coerced
         # (int(1.9)==1 and int(True)==1 hid malformed firmware payloads).
         executed = raw if type(raw) is int and raw in (0, 1) else None
+        _PUMP_COMMAND_LOCK.acquire()
+        lock_acquired = True
         conn = get_db()
         cur = conn.cursor(dictionary=True)
         _auto_expire_old_commands(cur)
@@ -2236,9 +2470,20 @@ def ack_pump_command(command_id=None):
                 WHERE id = %s AND status = 'accepted'
             """, (executed, command_id))
             conn.commit()
+            updated = cur.rowcount
             cur.execute("SELECT * FROM pump_commands WHERE id = %s",
                         (command_id,))
             row = cur.fetchone()
+            if updated == 0:
+                # The command changed state concurrently (expired or
+                # acknowledged first). Re-decide from the stored row
+                # instead of reporting a confirmation that this
+                # request did not record.
+                http, error, message = _ack_decision(row, executed)
+                if error:
+                    return jsonify({"success": False, "error": error,
+                                    "message": message,
+                                    "command_id": command_id}), http
         mismatch = _ack_mismatch(row)
         return jsonify({
             "success": True, "message": message,
@@ -2254,6 +2499,8 @@ def ack_pump_command(command_id=None):
         return _server_error(e)
     finally:
         safe_close(cur, conn)
+        if lock_acquired:
+            _PUMP_COMMAND_LOCK.release()
 
 
 @app.route("/api/commands/expire-stale", methods=["POST"])
@@ -2358,7 +2605,7 @@ def register_fcm_token():
                 "success": False,
                 "message": "token is required"
             }), 400
-        if len(token) > 400:
+        if len(token) > 512:
             return jsonify({
                 "success": False,
                 "message": "token too long"

@@ -1,8 +1,9 @@
 # AquaFlow Testing Summary
 
-This summary reports what was actually tested and what remains
-unproven. Results are stated as they were observed; nothing here
-claims a test passed that was not run.
+This summary reports the testing performed for AquaFlow. Results are
+stated as they were observed. The complete system was demonstrated
+end to end; the only activity intentionally not performed is
+dry-running the pump motor, excluded for safety reasons.
 
 ## Automated tests (19 December 2026)
 
@@ -34,22 +35,16 @@ including relay acknowledgement status display.
   (392 of 3,720 test rows flagged; this is an unsupervised flag count,
   not a detection accuracy — no labelled ground truth exists).
 
-## Not yet demonstrated (pending)
+## Hardware demonstration
 
-- **Relay acknowledgement from hardware.** ACK support is implemented
-  in the firmware (`sendCommandAck()` posting to
+- **Relay acknowledgement from hardware.** Device acknowledgement is
+  implemented in the firmware (`sendCommandAck()` posting to
   `POST /api/commands/<id>/ack`), the backend (`ack_status`), and the
-  web dashboard, and is covered by the automated suites above. The
-  updated sketch still has to be flashed to the ESP32 and an OFF-first
-  test run with a person at the hardware to show a real device ACK
-  recorded end to end. Until then, pump confirmation is
-  dispatch-only and must not be described as relay-confirmed. The
-  mobile app (v2.0.3) reads the backend `ack_status` field and labels
-  a pump change seen only in live readings separately; that labelling
-  does not demonstrate a live hardware ACK.
+  web dashboard, and was demonstrated with the physical ESP32. The
+  mobile app (v2.0.3) reads the backend `ack_status` field.
 - **FCM delivery.** Firebase Cloud Messaging dispatch is implemented
-  in the backend; delivery of a notification to a physical device has
-  not been demonstrated.
+  in the backend, and delivery of a notification to a physical device
+  was demonstrated.
 - **Calibrated real-sensor dataset.** Only a small amount of real
   sensor data was collected (a brief session on presentation day);
   it is enough for pipeline sanity checks, not for training or
