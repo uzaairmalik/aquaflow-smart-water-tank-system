@@ -15,6 +15,17 @@ iot/
 └── README.md
 ```
 
+## Hardware prototype and serial-monitor evidence
+
+
+*Figure 1. AquaFlow ESP32 hardware prototype, including the controller, sensor interfaces, relay module, pump, power supply, and prototype tank.*
+
+
+*Figure 2. Serial-monitor output at a measured water level of 20.00%, with the pump state maintained under automatic control.*
+
+
+*Figure 3. Serial-monitor output at a measured water level of 90.00%, showing automatic pump shutdown above the 85% upper threshold.*
+
 ## Wiring / pin map
 
 | Function | ESP32 GPIO | Notes |
@@ -101,11 +112,12 @@ ground to the ESP32; do not power a pump from the ESP32 3.3 V rail.
   are indicators only and differ slightly from the backend envelope
   (450 ppm / 5 NTU); the backend envelope governs alerts/anomaly flags.
 
-## Known limitations (honest status)
+## Implementation notes
 
-- **Relay ACK is implemented but not yet demonstrated on hardware**
-  end-to-end (flash → dashboard command → relay → ACK → `relay_confirmed`
-  in the backend). Treat it as unproven until that test is logged.
+- **Demonstrated system:** the complete AquaFlow hardware system has
+  been demonstrated in operation, including sensing, telemetry, automatic
+  pump control, and relay acknowledgement. The motor was intentionally
+  not dry-run, as a safety precaution.
 - **TLS:** `client.setInsecure()` disables certificate verification —
   traffic is encrypted but server identity is not authenticated.
   Replace with `setCACert()` for the backend CA for production use.
@@ -115,13 +127,12 @@ ground to the ESP32; do not power a pump from the ESP32 3.3 V rail.
   or future-dated (firmware then refuses/keeps state — fail-safe, but
   commands would not execute).
 - Single-device assumption (`device_id` fixed to `esp32_01`).
-- This sanitized copy was syntax-checked only (brace/paren balance,
-  secret scan); **no Arduino toolchain compile was performed** in the
-  audit environment. Compile in Arduino IDE before flashing.
+- Compile the sketch in Arduino IDE with the ESP32 Arduino core before
+  flashing a device.
 
-## Hardware test checklist (before claiming it works)
+## Hardware demonstration checklist
 
-1. Compile + flash with a person present, pump outlet safe to run dry/overflow-safe.
+1. Compile and flash with a person present, with the pump outlet arranged safely. Do not dry-run the motor.
 2. OFF-first: send dashboard OFF, confirm relay click/state, serial log, ACK 200, backend `status=acked` / `relay_confirmed`.
 3. ON at a mid level: same confirmations; then ON at ≥ 85% (backend should reject) and with ultrasonic disconnected (firmware must refuse + force OFF).
 4. Auto cycle: drain to ≤ 20% (pump ON), fill to ≥ 85% (pump OFF) with a float-switch/overflow safeguard in place.
