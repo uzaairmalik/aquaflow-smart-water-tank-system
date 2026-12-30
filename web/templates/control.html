@@ -828,28 +828,28 @@
                     <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; color: var(--text-muted);" id="ctrlLastCmd">Last action: loading…</span>
                 </div>
 
-                <!-- Cutoff 1: Dry-Run -->
+                <!-- Low-water start threshold -->
                 <div class="cutoff-meter-group">
                     <div class="cutoff-meter-head">
-                        <span>Low-Water Cutoff</span>
-                        <span class="val">&lt; 20% — stops pump</span>
+                        <span>Low-Water Start Threshold</span>
+                        <span class="val">Below 20% — pump starts</span>
                     </div>
                     <div class="cutoff-track">
                         <div class="cutoff-fill-dry"></div>
                     </div>
-                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.78rem; margin-top: 4px; display: block;">Stops the pump before it runs dry and gets damaged.</small>
+                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.78rem; margin-top: 4px; display: block;">Automatic refill starts when the tank level falls below 20%.</small>
                 </div>
 
-                <!-- Cutoff 2: Overflow Cutoff -->
+                <!-- Tank-full cut-off -->
                 <div class="cutoff-meter-group">
                     <div class="cutoff-meter-head">
-                        <span>Tank-Full Cutoff</span>
-                        <span class="val">&ge; 85% — stops pump</span>
+                        <span>Tank-Full Cut-Off</span>
+                        <span class="val">85% and above — pump stops</span>
                     </div>
                     <div class="cutoff-track">
                         <div class="cutoff-fill-over"></div>
                     </div>
-                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.78rem; margin-top: 4px; display: block;">Pump stops by itself when the tank is full.</small>
+                    <small style="color: var(--text-secondary, #94a3b8); font-size: 0.78rem; margin-top: 4px; display: block;">The pump stops automatically when the tank reaches the full level.</small>
                 </div>
 
                 <!-- Cutoff 3: Quality & Thermal Interlock -->

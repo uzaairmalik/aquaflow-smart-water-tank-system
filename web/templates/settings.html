@@ -305,21 +305,21 @@
                 <div class="settings-rows-list">
                     <div class="settings-input-row">
                         <div>
-                            <strong>Low-Water Pump Cutoff</strong>
-                            <small>Stops the pump if water gets too low. Envelope default: 20% (level envelope 20–85%).</small>
+                            <strong>Low-Water Start Threshold</strong>
+                            <small>Pump starts below this level. Envelope default: 20% (level envelope 20–85%).</small>
                         </div>
                         <div class="settings-ctrl-box">
-                            <input class="settings-num-input" id="lowLevelThreshold" aria-label="Low-water pump cutoff, percent" inputmode="numeric" type="number" value="{{ settings.lowLevelThreshold or 20 }}" min="5" max="40">
+                            <input class="settings-num-input" id="lowLevelThreshold" aria-label="Low-water start threshold, percent" inputmode="numeric" type="number" value="{{ settings.lowLevelThreshold or 20 }}" min="5" max="40">
                             <span class="unit">%</span>
                         </div>
                     </div>
                     <div class="settings-input-row">
                         <div>
-                            <strong>Tank-Full Limit</strong>
-                            <small>Stops the pump when the tank is full. Envelope default: 85% (level envelope 20–85%).</small>
+                            <strong>Tank-Full Cut-Off</strong>
+                            <small>Pump stops at and above this level. Envelope default: 85% (level envelope 20–85%).</small>
                         </div>
                         <div class="settings-ctrl-box">
-                            <input class="settings-num-input" id="overflowThreshold" aria-label="Tank-full limit, percent" inputmode="numeric" type="number" value="{{ settings.overflowThreshold or 85 }}" min="70" max="85">
+                            <input class="settings-num-input" id="overflowThreshold" aria-label="Tank-full cut-off, percent" inputmode="numeric" type="number" value="{{ settings.overflowThreshold or 85 }}" min="70" max="85">
                             <span class="unit">%</span>
                         </div>
                     </div>
@@ -626,7 +626,7 @@
             const tds = numField('tdsThreshold');
             const turbidity = numField('turbidityThreshold');
             if (low === null || overflow === null || tds === null || turbidity === null || low >= overflow) {
-                settingsNotice('Please check the safety limits: every value must be a number inside its allowed range, and the low-water cutoff must be below the tank-full limit. Nothing was saved.', true);
+                settingsNotice('Please check the safety limits: every value must be a number inside its allowed range, and the low-water start threshold must be below the tank-full cut-off. Nothing was saved.', true);
                 return;
             }
 

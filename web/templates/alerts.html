@@ -532,7 +532,7 @@
         <article class="alerts-channel-card">
             <small>Automatic Pump Safety Switch</small>
             <strong><span style="color: #94a3b8;">●</span> Interlocked</strong>
-            <span class="sub">Stops the pump at low-water / tank-full limits</span>
+            <span class="sub">Starts the pump below 20% and stops it at 85% and above</span>
         </article>
     </section>
 
@@ -541,7 +541,7 @@
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <div>
                 <h3 style="margin: 0 0 4px 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary, #fff);">Safety Limits</h3>
-                <small style="color: var(--text-secondary, #94a3b8);">Crossing a limit raises an alert; low-water and tank-full limits also stop the pump. Envelope defaults: level 20–85%, TDS 450 ppm, turbidity 5 NTU, temperature above 45°C (envelope-only, not editable here). A different value in a box is your saved limit, not the envelope.</small>
+                <small style="color: var(--text-secondary, #94a3b8);">Crossing a limit raises an alert; the pump starts below the low-water threshold and stops at the tank-full cut-off. Envelope defaults: level 20–85%, TDS 450 ppm, turbidity 5 NTU, temperature above 45°C (envelope-only, not editable here). A different value in a box is your saved limit, not the envelope.</small>
             </div>
             <button type="button" class="btn btn-primary" id="saveThresholds" style="padding: 8px 18px; font-size: 0.82rem;">
                 Save Safety Limits
@@ -557,20 +557,20 @@
                 <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);" id="tdsThresholdHint">Alert above this TDS level — envelope default 450 ppm (WHO guideline &lt; 500 ppm). A different value is your saved limit.</small>
             </div>
             <div class="threshold-box">
-                <label for="levelThreshold">Low-Water Pump Cutoff</label>
+                <label for="levelThreshold">Low-Water Start Threshold</label>
                 <div class="threshold-input-wrap">
                     <input type="number" id="levelThreshold" value="{{ settings.lowLevelThreshold or 20 }}" min="5" max="50">
                     <span class="unit">%</span>
                 </div>
-                <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">Stops the pump from running dry and burning out — envelope default 20% (level envelope 20–85%)</small>
+                <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">Pump starts below this level — envelope default 20% (level envelope 20–85%)</small>
             </div>
             <div class="threshold-box">
-                <label for="overflowThreshold">Tank-Full Limit</label>
+                <label for="overflowThreshold">Tank-Full Cut-Off</label>
                 <div class="threshold-input-wrap">
                     <input type="number" id="overflowThreshold" value="{{ settings.overflowThreshold or 85 }}" min="60" max="85">
                     <span class="unit">%</span>
                 </div>
-                <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">Pump stops automatically at this level — envelope default 85% (level envelope 20–85%)</small>
+                <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">Pump stops at and above this level — envelope default 85% (level envelope 20–85%)</small>
             </div>
             <div class="threshold-box">
                 <label for="turbidityThreshold">Max Water Cloudiness</label>
