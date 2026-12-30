@@ -572,7 +572,11 @@
         min-height: 38px;
         box-sizing: border-box;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        /* Reserve a readable label column: a long status such as
+           "Active (damped persistence; IF shadow)" must wrap inside
+           its own column instead of squeezing the label (for example
+           "ML Dual Pipeline") into one letter per line. */
+        grid-template-columns: minmax(7rem, 1fr) minmax(0, auto);
         align-items: center;
         gap: 8px;
         transition: transform 0.2s ease, border-color 0.2s ease;
@@ -589,10 +593,11 @@
         font-size: 0.75rem;
         font-weight: 800;
         line-height: 1.25;
-        /* No ellipsis truncation: when the status chip grows
-           ("Stale · rechecking") the label wraps to a second line
-           instead of reading "Cloud API & I…". */
-        overflow-wrap: break-word;
+        /* No ellipsis truncation and no mid-word breaking: when the
+           status chip grows, the label wraps at word boundaries
+           ("ML Dual" / "Pipeline") instead of one letter per line. */
+        overflow-wrap: normal;
+        word-break: normal;
         color: var(--text-primary, #fff);
     }
     [data-theme="light"] .status-row-left strong {
@@ -604,9 +609,14 @@
         font-weight: 700;
         letter-spacing: -0.02em;
         line-height: 1.25;
-        white-space: nowrap;
+        /* Long statuses wrap within the chip column rather than
+           forcing the label column to collapse. */
+        white-space: normal;
+        overflow-wrap: break-word;
+        max-width: 16rem;
         text-align: right;
         justify-self: end;
+        justify-content: flex-end;
         color: #10b981;
         display: inline-flex;
         align-items: center;
