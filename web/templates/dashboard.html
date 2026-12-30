@@ -430,7 +430,7 @@
         padding: 8px 10px;
         /* Live-verify 2026-12-12: the card column is 340px, so each
            of the three tiles gets ~93px. nowrap text ("MODEL
-           ARCHITECTURE", "6 steps · ~54 s") spilled outside the card.
+           ARCHITECTURE", "1 step · ~9 s") spilled outside the card.
            Tiles may shrink and their text wraps inside the tile. */
         min-width: 0;
         overflow: hidden;
@@ -575,10 +575,9 @@
         min-height: 38px;
         box-sizing: border-box;
         display: grid;
-        /* Reserve a readable label column: a long status such as
-           "Active (damped persistence; IF shadow)" must wrap inside
-           its own column instead of squeezing the label (for example
-           "ML Dual Pipeline") into one letter per line. */
+        /* Reserve a readable label column so a status value wraps
+           inside its own column instead of squeezing the label (for
+           example "ML Dual Pipeline") into one letter per line. */
         grid-template-columns: minmax(7rem, 1fr) minmax(0, auto);
         align-items: center;
         gap: 8px;
@@ -958,7 +957,7 @@
         </div>
     </section>
 
-    <!-- 5 Last-Known Sensor Telemetry Cards (Hardware Canonical Schema) -->
+    <!-- 5 Last-Known Sensor Telemetry Cards -->
     <section class="telemetry-5-grid" aria-label="Sensor Telemetry">
         <!-- Sensor 1: Water Level -->
         <article class="telemetry-card" id="levelCard" tabindex="0" role="button" aria-label="Water level — open sensor details">
@@ -1102,7 +1101,7 @@
             <div class="panel-header-split">
                 <div>
                     <h2>Level history &amp; forecast</h2>
-                    <p id="dashForecastChartNote">Past water levels plus the smart forecast line.</p>
+                    <p id="dashForecastChartNote">Recorded history and the next-step forecast are loading…</p>
                 </div>
                 <!-- Dec 3 fix 9: this panel's details live on Predictions,
                      not History. -->
@@ -1130,27 +1129,23 @@
                 <a href="{{ url_for('predictions') }}">More &rarr;</a>
             </div>
             <div class="forecast-metric-box">
-                <!-- Dec 3 fix 10: "Expected" is the LAST forecast step
-                     (step +6), not the first — step +1 is 44.8% while this
-                     is 44.5% on the same data. The label says so now. -->
+                <!-- "Expected" is the next step (~9 s) under the live
+                     damped-persistence contract. -->
                 <span class="fc-metric-label" id="dashForecastStepLabel">Expected level (next step, ~9 s)</span>
                 <strong id="dashForecastValue">—</strong>
-                <div class="forecast-trajectory" id="dashForecastTrajectory">—</div>
+                <div class="forecast-trajectory" id="dashForecastTrajectory">Next-step forecast for the latest recorded reading is loading…</div>
             </div>
             <div class="forecast-specs-grid">
                 <div class="fc-spec-box">
-                    <!-- Change over the 54 s horizon in percentage
-                         points (−0.9 pp canonical). The old tile showed
-                         that extrapolated to −60.0%/h, which read as an
-                         alarming drawdown next to a near-flat forecast;
-                         pp over the actual horizon is the honest scale. -->
+                    <!-- Change over the next-step horizon in percentage
+                         points — the honest scale for a ~9 s forecast. -->
                     <small>Change</small>
                     <strong id="dashDepletionRate">—</strong>
                     <span class="fc-spec-note" id="dashForecastChangeNote">in ~9 s</span>
                 </div>
                 <div class="fc-spec-box">
                     <small>Horizon</small>
-                    <strong id="dashForecastHorizon">—</strong>
+                    <strong id="dashForecastHorizon">1 step · ~9 s</strong>
                     <span class="fc-spec-note" id="dashForecastHorizonNote">≈9 s ahead</span>
                 </div>
                 <div class="fc-spec-box">
@@ -1175,7 +1170,7 @@
             </p>
             <div id="dashKnownFaultLine" style="display:none;">
                 Known fault (labeled): <span id="dashKnownFaultText"></span>
-                <small>7–8 Oct wiring-fault episode, weak label — not an IF prediction.</small>
+                <small>Recorded wiring-fault episode, weak label — not an IF prediction.</small>
             </div>
             <div class="chart-legend-strip">
                 <span class="legend-item"><span class="legend-box-hist" style="background: #34d399;"></span> Health Score</span>
@@ -1359,7 +1354,7 @@
                     </div>
                 </div>
                 <div class="inspector-desc-box">
-                    Thresholds as printed under the gauge: Low 20%, Normal 78%, Full 85%. Estimated capacity is level &times; 10 L for the prototype can (45.4% &asymp; 454 L) — a prototype estimate, not a measured tank volume.
+                    Thresholds as printed under the gauge: Low 20%, Normal 78%, Full 85%. Estimated capacity is level &times; 10 L for the prototype can — a prototype estimate, not a measured tank volume.
                 </div>
             </div>
             <div class="inspector-footer">

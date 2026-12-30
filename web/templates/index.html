@@ -100,17 +100,17 @@
                             </div>
                             <div class="visual-hud hud-top">
                                 <span class="status-dot"></span>
-                                Sensor offline — last known data
+                                Device currently switched off — last recorded data
                             </div>
                             <div class="visual-hud hud-bottom">
                                 <strong id="heroLevel">{{ current.sensors.water_level|round|int }}%</strong>
-                                <span>Last known · 08 Oct 2026</span>
+                                <span>Last recorded reading · 17 Dec 2026</span>
                             </div>
                         </div>
                     </div>
                 </div>
                 <div class="stats-strip reveal">
-                    <div><span>Last Reading</span><strong>08 Oct 2026</strong><small>sensor currently offline</small></div>
+                    <div><span>Last Reading</span><strong>17 Dec 2026</strong><small>device currently switched off</small></div>
                     <div><span>Training Data</span><strong>9,594</strong><small>Sep 2026 export rows (mixed-era)</small></div>
                     <div><span>Forecast</span><strong>Next step</strong><small>~9 s, damped persistence k=0.70</small></div>
                     <div><span>Safety Cutoffs</span><strong>20% / 85%</strong><small>dry-run / overflow</small></div>
@@ -122,8 +122,8 @@
             <div class="container">
                 <div class="section-heading reveal">
                     <span class="eyebrow">Dashboard</span>
-                    <h2>Water Info — Last Reading 08 Oct 2026</h2>
-                    <p>Last known level, quality, model status and pump state — labelled as last known while the sensor is offline.</p>
+                    <h2>Water Info — Last Reading 17 Dec 2026</h2>
+                    <p>Last recorded level, quality, model status and pump state — labelled as last recorded while the demonstrated device is currently switched off.</p>
                 </div>
                 <div class="sensor-grid">
                     <article class="sensor-card tilt-card reveal" data-label="water_level">
@@ -135,7 +135,7 @@
                     <article class="sensor-card tilt-card reveal">
                         <span>Water Quality</span>
                         <strong id="cardQuality">{% if current.sensors.quality_score is not none %}{{ current.sensors.quality_score|round|int }}%{% else %}—{% endif %}</strong>
-                        <small class="card-status normal-dot">{% if current.sensors.quality_score is not none %}Estimate (TDS + turbidity, uncalibrated){% else %}Sensor fault — score unavailable{% endif %}</small>
+                        <small class="card-status normal-dot">{% if current.sensors.quality_score is not none %}Estimate (TDS + turbidity){% else %}Sensor fault — score unavailable{% endif %}</small>
                     </article>
                     <article class="sensor-card tilt-card reveal">
                         <span>TDS Sensor</span>
@@ -286,7 +286,7 @@
                     <article class="proof-card tilt-card">
                         <span>Co-Developer &bull; Mobile App</span>
                         <strong>Syed Faraz Ahmad Shah</strong>
-                        <p>Flutter Android app with monitoring, remote pump control, and FCM dispatch (delivery not demonstrated).</p>
+                        <p>Flutter Android app with monitoring, remote pump control, and FCM notifications.</p>
                     </article>
                     <article class="proof-card tilt-card">
                         <span>Co-Developer &bull; IoT Hardware</span>

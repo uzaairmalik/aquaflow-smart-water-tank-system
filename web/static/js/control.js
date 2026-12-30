@@ -323,7 +323,7 @@ function updateStatusDisplay(pumpOn) {
 }
 
 // Shared thresholds (same set on Quality + Predictions — defect 9):
-//   TDS: <=450 OK, 450-500 caution, >500 high (envelope limit 450).
+//   TDS: <=450 OK, >450 high (envelope limit 450); 0 ppm is a sensor fault.
 //   Turbidity: <5 NTU clear, >=5 cloudy.  Temp: <=45 C normal, >45 high.
 function updateSensorCards(sensors, opts = {}) {
     const stale = !!opts.stale;
@@ -369,7 +369,12 @@ function updateSensorCards(sensors, opts = {}) {
     // again read "Clear".
     const tdsState = document.getElementById('ctrlTdsState');
     if (tdsState) {
-        if (stale) {
+        if (tds === 0) {
+            tdsState.textContent = stale
+                ? `${staleLabel} (sensor fault)`
+                : '• Sensor fault (0 ppm is not a valid reading)';
+            tdsState.style.color = '#f87171';
+        } else if (stale) {
             tdsState.textContent = staleLabel;
             tdsState.style.color = '#fbbf24';
         } else if (tds === null) {
@@ -378,11 +383,8 @@ function updateSensorCards(sensors, opts = {}) {
         } else if (tds <= 450) {
             tdsState.textContent = '• OK (≤ 450 ppm)';
             tdsState.style.color = '#34d399';
-        } else if (tds <= 500) {
-            tdsState.textContent = '• Caution (450–500 ppm)';
-            tdsState.style.color = '#fbbf24';
         } else {
-            tdsState.textContent = '• High (> 500 ppm)';
+            tdsState.textContent = '• High (> 450 ppm)';
             tdsState.style.color = '#f87171';
         }
     }
@@ -422,7 +424,8 @@ function updateSensorCards(sensors, opts = {}) {
     // Water Safety Check + Safety badge reflect the ACTUAL values (defect 9):
     // with TDS 519 ppm the check must say so, not "On (TDS < 450...)".
     const breaches = [];
-    if (tds !== null && tds > 450) breaches.push(`TDS ${tds} ppm > 450 ppm`);
+    if (tds === 0) breaches.push('TDS 0 ppm (sensor fault)');
+    else if (tds !== null && tds > 450) breaches.push(`TDS ${tds} ppm > 450 ppm`);
     if (turb !== null && turb >= 5) breaches.push(`Turbidity ${turb.toFixed(1)} NTU ≥ 5 NTU`);
     if (temp !== null && temp > 45) breaches.push(`Temp ${temp.toFixed(1)}°C > 45°C`);
     const safetyCheck = document.getElementById('ctrlSafetyCheck');
@@ -430,7 +433,7 @@ function updateSensorCards(sensors, opts = {}) {
     const safetyNext = document.getElementById('ctrlSafetyNext');
     // Issue 3: the safety panel always says WHAT is wrong AND what would
     // clear it — never a bare "CHECK REQUIRED" with no next step.
-    // Thresholds unchanged (TDS OK ≤450 / caution 450–500 / high >500;
+    // Envelope thresholds (TDS OK ≤450 / high >450, 0 ppm sensor fault;
     // turbidity <5 clear, ≥5 cloudy; temp ≤45 normal).
     const clearParts = ['TDS ≤ 450 ppm', 'turbidity < 5 NTU'];
     if (temp !== null && temp > 45) clearParts.push('temp ≤ 45 °C');
@@ -607,7 +610,7 @@ async function executeRelayAction(command, source) {
 
     } catch (error) {
         console.error('Pump error:', error);
-        showCtrlNotice("Outcome unknown — the backend may be waking from sleep. Check command history before retrying.", true); loadCommandHistory();
+        showCtrlNotice("Outcome unknown — the backend did not confirm the result. Check command history before retrying.", true); loadCommandHistory();
     } finally {
         dispatchInFlight = false; setControlAvailability(controlsAvailable);
         if (startBtn) startBtn.style.opacity = '1';
@@ -764,7 +767,7 @@ async function loadCommandHistory() {
         // defence-in-depth: those three automatic sources never
         // happened as labelled rows and must never render as real
         // START/STOP events.
-        const SEED_ONLY_SOURCES = ['Auto Cutoff (>85%)', 'Auto Refill (<20%)', 'Safety Interlock (TDS > 500)'];
+        const SEED_ONLY_SOURCES = ['Auto Cutoff (>85%)', 'Auto Refill (<20%)', 'Safety Interlock (TDS > 500)', 'Safety Interlock (TDS > 450)'];
         const realCommands = commands ? commands.filter(cmd => !SEED_ONLY_SOURCES.includes(String(cmd.source || ''))) : null;
 
         if (!realCommands || realCommands.length === 0) {

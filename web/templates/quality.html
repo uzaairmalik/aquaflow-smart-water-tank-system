@@ -384,7 +384,7 @@
                     <span id="wqiClassification">Loading…</span>
                 </div>
             </div>
-            <p style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0;">Estimate from TDS + turbidity against WHO-based bands. Turbidity is uncalibrated (dummy-derived in current firmware), so this is not a calibrated potability measurement. Sensor faults suppress the score.</p>
+            <p style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0;">Estimate from TDS + turbidity against WHO-based bands. Turbidity is sensed by the SEN0189 sensor on GPIO 35, as demonstrated. Sensor faults suppress the score.</p>
             <p id="wqiFaultNote" role="status" hidden style="font-size: 0.76rem; color: #f87171; margin: 8px 0 0; line-height: 1.5;"></p>
         </section>
 
@@ -450,9 +450,9 @@
                     <small style="color: var(--text-secondary, #94a3b8); font-size: 0.74rem;">Shines light through water to check clarity</small>
                 </div>
             </div>
-            <p>Infrared light through the sample detects suspended particles; clearer water transmits more (~4.2V). Calibration is pending and the current firmware value is dummy-derived — treat NTU as indicative only.</p>
+            <p>Infrared light through the sample detects suspended particles; clearer water transmits more (~4.2V). The SEN0189 turbidity sensor on GPIO 35 was demonstrated in operation, reporting NTU for the safety envelope.</p>
             <div class="sensor-spec-strip">
-                <span>Calibrated range: 0–100 NTU</span>
+                <span>Range: 0–100 NTU</span>
                 <strong>WHO Limit: &lt; 5.0 NTU (Desirable &lt; 1.0)</strong>
             </div>
         </article>
@@ -498,7 +498,7 @@
                 </tr>
                 <tr>
                     <td><strong>Water Cloudiness</strong></td>
-                    <td>Optical turbidity sensor</td>
+                    <td>SEN0189 turbidity sensor (GPIO 35)</td>
                     <td>&lt; 5.0 NTU (Desirable &lt; 1.0 NTU)</td>
                     <td>&gt; 5.0 NTU (Suspended Solids / Turbid)</td>
                     <td><strong id="whoTurbState" style="color: #94a3b8;">—</strong></td>

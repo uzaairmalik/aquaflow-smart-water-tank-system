@@ -9,23 +9,6 @@ document.addEventListener('DOMContentLoaded', () => {
 let forecastChartInstance = null;
 let anomalyChartInstance = null;
 
-/* Demo/illustrative chart labels are anchored at the canonical last
-   real reading (08 Oct 2026, 12:50 PM PKT) and carry the date, so a
-   demo axis can never be read as today/live (deep-audit bug 7 class;
-   this used to label demo points with the current wall-clock hours). */
-const CANONICAL_LAST_READING_MS = Date.parse('2026-10-08T12:50:46+05:00');
-function generatePktHourlyLabels(count = 24) {
-    const labels = [];
-    for (let i = count - 1; i >= 0; i--) {
-        const d = new Date(CANONICAL_LAST_READING_MS - i * 3600 * 1000);
-        labels.push(d.toLocaleDateString('en-GB', {
-            timeZone: 'Asia/Karachi', day: '2-digit', month: 'short'
-        }) + ' ' + d.toLocaleTimeString('en-US', {
-            timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: true
-        }));
-    }
-    return labels;
-}
 
 /* Dashboard "System Alerts Log": REAL alerts only, from the same
    /api/web/alerts feed the Alerts page uses (single count source).
@@ -299,8 +282,8 @@ function initDashboard() {
             loadDashAlertFeed();
             // Backend answered the shared poller: if the chart is not
             // COMPLETE yet (real history + forecast — a partial load
-            // used to latch "live" and keep demo history forever),
-            // retry it now instead of showing demo until reload, so a
+            // must not latch "live" with an incomplete chart),
+            // retry it now instead of leaving it incomplete, so a
             // "backend not answering" note can never latch while other
             // pages already say reachable (deep-audit bug 5). The
             // server serves stale-sensor payloads as data_source
@@ -374,7 +357,6 @@ function renderDashboard(data, source) {
 
     // 1. Water Level — no invented fallback: missing data shows "—".
     const level = (s.water_level != null && Number.isFinite(Number(s.water_level))) ? Number(s.water_level) : null;
-    noteReadingForForecast(data, level);
     setText('levelValue', level == null ? '—' : level.toFixed(1));
     flashEl('levelValue');
     setText('dashGaugeHeaderLevel', level == null ? '—%' : `${level.toFixed(1)}%`);
@@ -583,7 +565,7 @@ function renderDashboard(data, source) {
         !dbOnline ? (checking ? '● Checking…' : '● Offline') : isStale ? '● Online · stale' : '● Connected (SSL)',
         !dbOnline ? '#94a3b8' : isStale ? '#fbbf24' : '#10b981');
     setStatusChip('dashMlRowStatus',
-        mlOnline ? '● Active (damped persistence; IF shadow)' : (checking ? '● Checking…' : '● Offline'),
+        mlOnline ? '● Active' : (checking ? '● Checking…' : '● Offline'),
         mlOnline ? '#10b981' : '#94a3b8');
     const sysBadge = document.getElementById('dashSystemBadge');
     const sysBadgeText = document.getElementById('dashSystemBadgeText');
@@ -619,7 +601,7 @@ function renderDashboard(data, source) {
     // (updateAlertFeedTimes removed with the static fabricated feed rows.)
 
     // Portal data mode badge (2026-11-07 review fix): never silently show
-    // demo/stale data as live. 'stale' = backend reachable but the last
+    // stale data as live. 'stale' = backend reachable but the last
     // sensor reading is older than 120s (see /api/web/current).
     const modeBadge = document.getElementById('portalDataModeBadge');
     if (modeBadge) {
@@ -750,7 +732,7 @@ function chartThemeColors() {
         : { tick: '#64748b', grid: 'rgba(15, 23, 42, 0.10)', tooltipBg: 'rgba(255, 255, 255, 0.97)', tooltipTitle: '#0f172a', tooltipBody: '#334155', tooltipBorder: 'rgba(2, 132, 199, 0.3)' };
 }
 
-/* "08 Oct, 07:50 AM" in PKT — used for honest last-reading timestamps. */
+/* "17 Dec, 07:50 AM" in PKT — used for honest last-reading timestamps. */
 function formatPktDateTime(isoString) {
     if (!isoString) return null;
     const d = new Date(isoString);
@@ -762,8 +744,8 @@ function formatPktDateTime(isoString) {
 
 function renderFallbackDashboard() {
     // No reading available on this load: show an explicit no-data state.
-    // Never paint the pinned canonical (08 Oct) values here — once newer
-    // real readings exist that made pages flap between two readings.
+    // Never paint a superseded snapshot here — that made pages flap
+    // between two readings once newer real readings existed.
     renderDashboard({
         data_available: false,
         data_source: 'offline',
@@ -777,34 +759,20 @@ function renderFallbackDashboard() {
 
 // --- Forecast chart state (cached so theme toggles rebuild without refetching) ---
 // forecastChartLive means COMPLETE (real history AND forecast) — a
-// partial load must not latch it, or the demo half stays forever.
+// partial load must not latch it, or the incomplete half stays forever.
+// Before real data arrives the chart is a neutral empty loading state:
+// no illustrative series and no superseded snapshot is ever painted.
 let forecastChartLive = false;
-let forecastCache = null; // { labels, historyLevels, forecastLevels, historyLabel, isDemo, historyStale, forecastStale, rangeNote, note }
+let forecastCache = null; // { labels, historyLevels, forecastLevels, historyLabel, hasHistory, historyStale, forecastStale, rangeNote, note }
 let forecastLoadInFlight = false;
 let forecastRetryTimer = null;
 let forecastRetryDelayMs = 20000;
 let forecastSummaryFresh = false;
-// Set once /current shows a reading newer than the October snapshot
-// anchor. From that point the October forecast must never paint:
-// the tile showed 44.5% (October) flipping to the next-step value
-// for the latest recorded reading on every load.
-let newerReadingKnown = false;
-let forecastLastAttemptAt = 0;
-// Canonical last-known forecast from the 08 Oct 2026 reading (45.4%):
-// step +1 = 44.8%, step +6 = 44.5%; steps +2..+5 are not stored, so
-// they stay null (same convention as showcase/predictions). Painted
-// immediately and kept until genuinely fresher real data replaces it —
-// the summary used to flicker to dashes on a slow fetch and vary
-// (45.1% vs 44.5%) between loads for the same anchor reading.
-const CANONICAL_FORECAST_LEVELS = [44.8, null, null, null, null, 44.5];
-const CANONICAL_ANCHOR_LEVEL = 45.4;
+// A legacy snapshot payload anchored at this level is not the latest
+// recorded reading and must not replace the loading state. A payload
+// carrying a newer reading timestamp is accepted regardless of level.
+const LEGACY_SNAPSHOT_ANCHOR_LEVEL = 45.4;
 
-const DEMO_HISTORY_LEVELS = [
-    68, 71, 74, 78, 80, 82, 81, 80, 78, 75, 73, 70,
-    66, 62, 58, 54, 51, 48, 47, 49, 52, 50, 48, 45.4
-];
-// Demo series ends at the CANONICAL last real reading (45.4%, 2026-10-08)
-// and is always labelled "Past Levels (Demo)". No invented forecast.
 
 function buildForecastChartFromCache() {
     if (!forecastCache) return;
@@ -819,9 +787,13 @@ function buildForecastChart(cache) {
     if (forecastChartInstance) forecastChartInstance.destroy();
 
     const labels = [...cache.labels];
+    const forecastLevels = Array.isArray(cache.forecastLevels) ? cache.forecastLevels : [];
+    const historyCount = Math.max(1, labels.length - forecastLevels.length);
+    const anchorIndex = historyCount - 1;
     const historyPoints = [...cache.historyLevels];
-    while (historyPoints.length < 24) historyPoints.unshift(null);
-    const historyData = [...historyPoints.slice(-24), null, null, null, null, null, null];
+    while (historyPoints.length < historyCount) historyPoints.unshift(null);
+    const historyData = [...historyPoints.slice(-historyCount),
+        ...new Array(forecastLevels.length).fill(null)];
 
     const datasets = [{
         label: cache.historyLabel,
@@ -836,19 +808,19 @@ function buildForecastChart(cache) {
         borderWidth: 2.5,
         fill: true,
         tension: 0.35,
-        pointRadius: (c) => (c.dataIndex === 23 ? 6 : 2.5),
+        pointRadius: (c) => (c.dataIndex === anchorIndex ? 6 : 2.5),
         pointHoverRadius: 7,
-        pointBackgroundColor: (c) => (c.dataIndex === 23 ? '#fff' : '#22d3ee'),
+        pointBackgroundColor: (c) => (c.dataIndex === anchorIndex ? '#fff' : '#22d3ee'),
         pointBorderColor: '#22d3ee',
         pointBorderWidth: 2,
         spanGaps: false
     }];
 
-    if (cache.forecastLevels && cache.forecastLevels.length) {
-        const anchor = historyData[23];
-        const forecastData = new Array(23).fill(null);
+    if (forecastLevels.length) {
+        const anchor = historyData[anchorIndex];
+        const forecastData = new Array(anchorIndex).fill(null);
         forecastData.push(anchor);
-        forecastData.push(...cache.forecastLevels.slice(0, 6));
+        forecastData.push(...forecastLevels);
         datasets.push({
             label: 'Smart Forecast',
             data: forecastData,
@@ -883,14 +855,11 @@ function buildForecastChart(cache) {
                     borderWidth: 1,
                     padding: 10,
                     callbacks: {
-                        // Dec 3 fix 10: the forecast dataset's first point
-                        // (index 23) is NOT a forecast — it is the anchor,
-                        // the current level the forecast starts from. The
-                        // old label showed it as "Smart Forecast: 45.4%",
-                        // contradicting the summary's Expected 44.5% (the
-                        // LAST step). Name the anchor for what it is.
+                        // The forecast dataset's anchor point is NOT a
+                        // forecast — it is the current level the forecast
+                        // starts from. Name the anchor for what it is.
                         label: (c) => {
-                            if (c.dataset.label === 'Smart Forecast' && c.dataIndex === 23 && c.raw != null) {
+                            if (c.dataset.label === 'Smart Forecast' && c.dataIndex === anchorIndex && c.raw != null) {
                                 return ` Current level: ${Number(c.raw).toFixed(1)}%`;
                             }
                             return ` ${c.dataset.label}: ${c.raw != null ? Number(c.raw).toFixed(1) + '%' : '--'}`;
@@ -915,57 +884,35 @@ function buildForecastChart(cache) {
     // container was hidden), force a resize once it has a real size.
     requestAnimationFrame(() => { if (forecastChartInstance) forecastChartInstance.resize(); });
 
-    // Legend + note follow the data source — each part named for what
-    // it is (fixes 1+2): recorded history is never "Live readings",
-    // and a demo history next to a backend forecast is never
-    // "backend unreachable" (the forecast just proved otherwise).
+    // Legend + note follow the data source: recorded history is never
+    // "Live readings", and the loading state names itself plainly.
     const legendItem = document.getElementById('dashForecastLegendItem');
-    if (legendItem) legendItem.style.display = (cache.forecastLevels && cache.forecastLevels.length) ? '' : 'none';
+    if (legendItem) legendItem.style.display = forecastLevels.length ? '' : 'none';
     const note = document.getElementById('dashForecastChartNote');
     if (note) {
         if (cache.note) {
             note.textContent = cache.note;
         } else {
-            const hasForecast = !!(cache.forecastLevels && cache.forecastLevels.length);
-            if (!cache.isDemo) {
+            const hasForecast = !!forecastLevels.length;
+            if (cache.hasHistory) {
                 const kind = cache.historyStale ? 'Recorded readings' : 'Live readings';
                 note.textContent = hasForecast
                     ? `${kind} (${cache.rangeNote}) + next-step damped-persistence forecast${cache.historyStale ? ' from the last recorded reading' : ''}.`
                     : `${kind} (${cache.rangeNote}).`;
             } else if (hasForecast) {
-                note.textContent = cache.forecastStale
-                    ? 'Demo history pattern — recorded history not loaded yet. Forecast line is the historical Oct snapshot (08 Oct 2026, not live).'
-                    : 'Demo history pattern — recorded history not loaded yet. Forecast line is from the backend.';
-            } else if (dashEvidenceFresh('cloud')) {
-                note.textContent = 'Recorded history not loaded yet — refreshing…';
+                note.textContent = 'Next-step forecast loaded — recorded history is still loading…';
+            } else if (dashSustainedFailure()) {
+                note.textContent = 'Recorded history is not available — the backend could not be reached. Retrying automatically…';
             } else {
-                note.textContent = (!dashSustainedFailure())
-                ? 'Recorded history not loaded yet — backend waking, refreshing…'
-                : 'Demo history pattern — backend unreachable. Recorded history not loaded.';
+                note.textContent = 'Recorded history and the next-step forecast are loading…';
             }
         }
     }
 }
 
-/* Forecast Summary card — stable canonical paint first, fresher real
-   data only as a replacement (deep-audit bug 5). The old version
-   blanked every field to "—" whenever one fetch timed out, and
-   repainted whatever forecast the server returned for the same
-   08 Oct anchor, so the card varied between loads (45.1% vs 44.5%).
-   Now: paint the canonical last-known forecast (44.5% at step +6,
-   labelled 08 Oct 2026) immediately; replace it only when the payload
-   is anchored on a different (newer) reading than 45.4%. The
-   predictions payload carries no reading timestamp (Worker 3 note in
-   NOTES.md), so anchor level is the freshness signal available. */
-function noteReadingForForecast(data, level) {
-    const ts = Date.parse((data && (data.timestamp || data.timestamp_pkt)) || '');
-    const newerByTime = Number.isFinite(ts) && ts > Date.parse('2026-10-09T00:00:00Z');
-    const newerByLevel = level != null && Math.abs(level - CANONICAL_ANCHOR_LEVEL) > 0.05;
-    if ((newerByTime || newerByLevel) && !newerReadingKnown) {
-        newerReadingKnown = true;
-        if (!forecastSummaryFresh) paintAwaitingForecastSummary();
-    }
-}
+/* Forecast Summary card — neutral loading state first, then the real
+   next-step forecast. No superseded snapshot is painted while waiting,
+   so the card never flips between two readings on load. */
 function paintAwaitingForecastSummary() {
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     set('dashForecastValue', '—');
@@ -978,28 +925,14 @@ function paintAwaitingForecastSummary() {
     set('dashDepletionRate', '—');
     set('dashForecastHorizon', '1 step · ~9 s');
 }
-function paintCanonicalForecastSummary() {
-    if (forecastSummaryFresh) return;
-    if (newerReadingKnown) { paintAwaitingForecastSummary(); return; }
-    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-    set('dashForecastValue', '44.5%');
-    set('dashForecastStepLabel', 'Expected level (historical step +6 of 6)');
-    set('dashForecastChangeNote', 'in 54 s (historical)');
-    set('dashForecastHorizonNote', 'historical snapshot');
-    set('dashForecastModel', 'Historical LSTM snapshot');
-    set('dashForecastModelNote', 'not the live method');
-    set('dashForecastTrajectory', 'Historical Oct LSTM snapshot — 08 Oct 2026, not live · step +1: 44.8% → step +6: 44.5%');
-    // Change over the horizon in percentage points: 44.5 − 45.4 =
-    // −0.9 pp. (Extrapolating that 54 s change to −60.0%/h read as an
-    // alarming drawdown next to a near-flat forecast.)
-    set('dashDepletionRate', '−0.9 pp');
-    set('dashForecastHorizon', 'Historical 6-step snapshot');
-}
-
 function isFresherForecast(predData, levels) {
     if (!predData || !levels.length) return false;
     const anchor = Number(predData.current_level);
-    return Number.isFinite(anchor) && Math.abs(anchor - CANONICAL_ANCHOR_LEVEL) > 0.05;
+    if (!Number.isFinite(anchor)) return false;
+    if (Math.abs(anchor - LEGACY_SNAPSHOT_ANCHOR_LEVEL) > 0.05) return true;
+    const ts = Date.parse(predData.timestamp || predData.last_reading_timestamp
+        || predData.current_timestamp || '');
+    return Number.isFinite(ts) && ts > Date.parse('2026-12-01T00:00:00Z');
 }
 
 function updateForecastSummary(predData) {
@@ -1010,16 +943,15 @@ function updateForecastSummary(predData) {
         .map(p => Number(p.predicted_level))
         .filter(v => Number.isFinite(v));
     if (!levels.length || !isFresherForecast(predData, levels)) {
-        // No forecast, a failed fetch, or a re-run for the same
-        // 08 Oct anchor: keep the stable canonical paint, never dashes.
-        paintCanonicalForecastSummary();
+        // No usable forecast yet: keep the neutral loading state, and
+        // never blank a forecast that has already loaded on a blip.
+        if (!forecastSummaryFresh) paintAwaitingForecastSummary();
         return;
     }
     forecastSummaryFresh = true;
     const expected = levels[levels.length - 1];
     // Labels follow the returned horizon: the live contract is the
-    // next step (~9 s, damped persistence k=0.70); never leave the
-    // historical 6-step / 54 s wording on a live forecast.
+    // next step (~9 s, damped persistence k=0.70).
     set('dashForecastStepLabel', levels.length === 1
         ? 'Expected level (next step, ~9 s)'
         : `Expected level (step +${levels.length} of ${levels.length})`);
@@ -1028,7 +960,7 @@ function updateForecastSummary(predData) {
     set('dashForecastModel', 'Damped persistence');
     set('dashForecastModelNote', 'k=0.70 · live');
     set('dashForecastValue', `${expected.toFixed(1)}%`);
-    // Fix 5: the %/h slope and "Empty in ~X h" extrapolate a 54 s
+    // Fix 5: the %/h slope and "Empty in ~X h" extrapolate a short
     // horizon — on stale data that reads as a live drawdown prediction
     // for a tank nobody has measured in weeks. Show the extrapolation
     // ONLY when the shared state positively says the reading is live
@@ -1050,8 +982,8 @@ function updateForecastSummary(predData) {
         set('dashForecastHorizon', levels.length === 1 ? '1 step · ~9 s' : `${levels.length} steps`);
         return;
     }
-    // Forecast slope over the 6-step (~54 s) horizon, shown as %/hour.
-    // This slope is the SINGLE canonical depletion computation: "Empty in"
+    // Forecast slope over the returned horizon, shown as %/hour.
+    // This slope is the SINGLE depletion computation: "Empty in"
     // is derived from it (level / |slope|), never from the backend's
     // usage_rate_per_hour (256 %/h live — implausible) or its
     // hours_until_empty (11 min). No "Empty in" figure is shown unless the
@@ -1064,8 +996,8 @@ function updateForecastSummary(predData) {
         ? Number(predData.current_level) : levels[0];
     const emptyIn = (slopePerHour < -0.1 && curLevel > 0)
         ? formatEmptyIn(curLevel / Math.abs(slopePerHour)) : null;
-    // Tile shows the change over the horizon itself (pp), the same
-    // scale as the canonical paint; %/h extrapolation stays only in
+    // Tile shows the change over the horizon itself (pp); %/h
+    // extrapolation stays only in
     // the derived "Empty in" estimate, labelled approximate.
     const changePp = levels[levels.length - 1] - curLevel;
     const changeText = `${changePp > 0 ? '+' : changePp < 0 ? '−' : ''}${Math.abs(changePp).toFixed(1)} pp`;
@@ -1103,51 +1035,41 @@ function scheduleForecastRetry() {
 async function loadForecastChart() {
     const canvas = document.getElementById('dashForecastChart');
     if (!canvas || typeof Chart === 'undefined') return;
-    // One attempt at a time, at most one retry a minute: the shared
-    // poller calls this on every backend answer until the chart is
-    // complete, and retries must neither pile up on the single-worker
-    // backend nor flap the chart back to demo (the old code reset the
-    // cache to demo at the start of EVERY attempt).
+    // One attempt at a time: the shared poller calls this on every
+    // backend answer until the chart is complete, and retries must
+    // neither pile up on the single-worker backend nor discard the
+    // real parts already on screen. Once complete, re-checks are
+    // throttled to one a minute.
     if (forecastLoadInFlight) return;
-    if (forecastCache && Date.now() - forecastLastAttemptAt < 60000) return;
+    if (forecastChartLive && Date.now() - forecastLastAttemptAt < 60000) return;
     forecastLoadInFlight = true;
     forecastLastAttemptAt = Date.now();
     try {
-        // Defect 4: build the chart IMMEDIATELY with clearly-labelled
-        // demo data on first load, so the panel is never a blank
-        // rectangle while the backend (Render free tier, 30-60 s cold
-        // start) wakes up. On retries keep whatever real parts are
-        // already on screen.
+        // Build a neutral empty chart immediately, so the panel shows
+        // an honest loading state while the backend wakes. On retries
+        // keep whatever real parts are already on screen.
         if (!forecastCache) {
             forecastCache = {
-                labels: [...generatePktHourlyLabels(24), '+9s', '+18s', '+27s', '+36s', '+45s', '+54s'],
-                historyLevels: [...DEMO_HISTORY_LEVELS],
-                forecastLevels: newerReadingKnown ? [] : [...CANONICAL_FORECAST_LEVELS],
-                historyLabel: 'Past Levels (Demo — 08 Oct 2026)',
-                isDemo: true,
+                labels: [...new Array(24).fill(''), '+9s'],
+                historyLevels: [],
+                forecastLevels: [],
+                historyLabel: 'Past Levels',
+                hasHistory: false,
                 historyStale: false,
-                forecastStale: true,
+                forecastStale: false,
                 rangeNote: '',
-                // Paint the last-known backend state instantly: if a
-                // recent proof says the backend already answered, the
-                // subtitle must not revert to "while we check…" on
-                // every reload before settling.
-                note: dashEvidenceFresh('cloud')
-                    ? 'Showing the last known reading pattern (08 Oct 2026) — backend reachable, sensor offline.'
-                    : 'Showing the last known reading pattern (08 Oct 2026) while we check the backend…'
+                note: 'Recorded history and the next-step forecast are loading…'
             };
             buildForecastChartFromCache();
-            paintCanonicalForecastSummary();
+            paintAwaitingForecastSummary();
         }
         const prev = forecastCache;
 
-        // Predictions timeout 20 s (aligned with the shared poller):
-        // the old 8 s gave up on a waking backend long before /current
-        // answered. Summary paints canonical 44.5% immediately and is
-        // replaced only by a fresher-anchor payload; the chart line
-        // likewise keeps the canonical endpoints for the 08 Oct anchor
-        // (stable 44.8/44.5, null gaps kept), never a same-anchor
-        // re-run (45.1%) and never dashes.
+        // Predictions timeout aligned with the shared poller: a short
+        // timeout gave up on a waking backend long before /current
+        // answered. The summary stays in its neutral loading state
+        // until a usable forecast for the latest recorded reading
+        // arrives.
         const predData = await fetchJsonWithTimeout('/api/web/predictions', 35000);
         let liveForecast = null;
         let forecastStale = false;
@@ -1209,37 +1131,44 @@ async function loadForecastChart() {
         // Merge with what is already on screen: a retry that gets the
         // history but blips on predictions (or vice versa) must not
         // throw away the real half it already had.
-        const keepHistory = !liveHistory && prev && !prev.isDemo;
+        const keepHistory = !liveHistory && prev && prev.hasHistory;
         const keepForecast = !liveForecast && prev && prev.forecastLevels && prev.forecastLevels.length;
         const backendAnswered = Boolean(predData) || historyAnswered;
         if (liveHistory || liveForecast || keepHistory || keepForecast) {
+            const nextForecastLevels = liveForecast
+                || (keepForecast ? prev.forecastLevels : []);
+            const forecastLabels = nextForecastLevels.length
+                ? nextForecastLevels.map((_, i) => `+${(i + 1) * 9}s`)
+                : ['+9s'];
             forecastCache = {
                 labels: liveHistory
-                    ? [...liveHistory.labels, '+9s', '+18s', '+27s', '+36s', '+45s', '+54s']
-                    : prev.labels,
-                historyLevels: liveHistory ? liveHistory.levels : prev.historyLevels,
-                forecastLevels: liveForecast || (keepForecast ? prev.forecastLevels : [...CANONICAL_FORECAST_LEVELS]),
-                historyLabel: (liveHistory || keepHistory) ? 'Past Levels' : 'Past Levels (Demo — 08 Oct 2026)',
-                isDemo: !(liveHistory || keepHistory),
+                    ? [...liveHistory.labels, ...forecastLabels]
+                    : (keepHistory ? prev.labels
+                        : [...new Array(24).fill(''), ...forecastLabels]),
+                historyLevels: liveHistory ? liveHistory.levels
+                    : (keepHistory ? prev.historyLevels : []),
+                forecastLevels: nextForecastLevels,
+                historyLabel: 'Past Levels',
+                hasHistory: !!(liveHistory || keepHistory),
                 historyStale: liveHistory ? historyStale : !!prev.historyStale,
                 forecastStale: liveForecast ? forecastStale : !!prev.forecastStale,
                 rangeNote: liveHistory ? liveRangeNote : prev.rangeNote,
                 note: (liveHistory || keepHistory) ? undefined
-                    : 'Backend reachable · sensor offline — showing the last known reading pattern and forecast (08 Oct 2026).'
+                    : 'Next-step forecast loaded — recorded history is still loading…'
             };
-            forecastChartLive = !forecastCache.isDemo
+            forecastChartLive = forecastCache.hasHistory
                 && !!(forecastCache.forecastLevels && forecastCache.forecastLevels.length);
             if (forecastChartLive) forecastRetryDelayMs = 20000;
             buildForecastChartFromCache();
             return;
         }
         if (backendAnswered) {
-            // Reachable but no usable history/forecast rows: say so
-            // calmly, keep the canonical paint, and re-check on the
-            // normal poll cadence instead of latching "unreachable".
+            // Reachable but no usable history/forecast rows yet: say so
+            // calmly, keep the neutral loading state, and re-check on
+            // the normal poll cadence.
             forecastRetryDelayMs = 20000;
             forecastCache = Object.assign({}, forecastCache, {
-                note: 'Backend reachable · sensor offline — showing the last known reading and forecast (08 Oct 2026).'
+                note: 'Recorded history and forecast are not available yet — refreshing…'
             });
             buildForecastChartFromCache();
             return;
@@ -1248,7 +1177,9 @@ async function loadForecastChart() {
         // ALWAYS scheduled — this state clears itself when the backend
         // wakes, instead of latching for the life of the page.
         forecastCache = Object.assign({}, forecastCache, {
-            note: 'Backend not answering yet — it may be waking from sleep. Showing the last known reading and forecast (08 Oct 2026); retrying automatically…'
+            note: dashSustainedFailure()
+                ? 'Recorded history is not available — the backend could not be reached. Retrying automatically…'
+                : 'Recorded history and the next-step forecast are loading — retrying automatically…'
         });
         buildForecastChartFromCache();
         scheduleForecastRetry();
@@ -1264,9 +1195,9 @@ function loadAnomalySignalChart(rows) {
     if (!canvas || typeof Chart === 'undefined') return;
     const ctx = canvas.getContext('2d');
     if (anomalyChartInstance) anomalyChartInstance.destroy();
-    // Real recorded envelope flags / IF shadow scores only. The old
-    // demo series is gone: with no real rows the chart
-    // is an honest empty state, never invented health scores.
+    // Real recorded envelope flags / IF shadow scores only: with no
+    // real rows the chart is an honest empty state, never invented
+    // health scores.
     const real = (dashAnomalyRows || [])
         .filter(r => r && (r.anomaly_score != null || r.anomaly_flag != null || r.anomaly != null))
         .slice(-24);

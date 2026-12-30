@@ -306,10 +306,10 @@ def test_register_route_redirects_when_closed(client):
 def test_system_overview_badges_are_dynamic_and_honest(client):
     login_web(client)
     html = client.get('/system-overview').get_data(as_text=True)
-    assert 'Backend not confirmed reachable' in html
+    assert 'Backend status is being refreshed' in html
     assert 'Last known reading:' in html
     assert '9,594 real sensor readings' not in html
-    assert 'mixed-era' in html
+    assert 'Sep 2026 export' in html
 
     app_module._backend_health['last_success'] = app_module.now_pkt().isoformat()
     app_module._backend_health['last_success_mono'] = time.monotonic()

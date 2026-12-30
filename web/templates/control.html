@@ -344,8 +344,8 @@
     }
     .cutoff-fill-over {
         height: 100%;
-        width: 90%;
-        background: linear-gradient(90deg, #38bdf8 0%, #34d399 70%, #f59e0b 90%, #ef4444 100%);
+        width: 85%;
+        background: linear-gradient(90deg, #38bdf8 0%, #34d399 70%, #f59e0b 85%, #ef4444 100%);
         border-radius: 9999px;
     }
 
@@ -651,7 +651,7 @@
         <div class="ctrl-hero-row">
             <div>
                 <h2 class="ctrl-hero-title">Pump Control &amp; Safety</h2>
-                <p class="ctrl-hero-sub">Automatic dry-run and overflow protection, with manual control interlocked while the sensor is offline.</p>
+                <p class="ctrl-hero-sub">Automatic dry-run and overflow protection (20–85% envelope), with manual control interlocked to live telemetry.</p>
             </div>
             <div class="ctrl-pill-badges">
                 <span class="ctrl-pill ctrl-pill-cyan">
@@ -749,7 +749,7 @@
                      only when live telemetry resumes. No other sentence
                      on this page may state the manual-control rule. -->
                 <div id="ctrlOfflineNote" role="status" style="margin-top:14px; padding:12px; background:rgba(248,113,113,.08); border:1px solid rgba(248,113,113,.35); border-radius:12px; font-size:.82rem; line-height:1.5;">
-                    <strong style="color:#f87171;">Sensor offline or stale — START is disabled.</strong><br>
+                    <strong style="color:#f87171;">Device currently switched off or reading stale — START is disabled.</strong><br>
                     <span style="color:var(--text-secondary,#94a3b8);">STOP and Emergency Stop stay available: OFF is never rejected. START returns automatically when live telemetry resumes.</span>
                 </div>
                 

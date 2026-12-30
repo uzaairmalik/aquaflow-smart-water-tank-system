@@ -329,7 +329,7 @@ async function loadAlerts() {
             if (feed) {
                 const note = document.createElement('div');
                 note.className = 'stale-alerts-note';
-                note.textContent = 'Showing last known alerts — the backend is waking from sleep. The feed refreshes automatically; nothing here is presented as live.';
+                note.textContent = 'Showing last known alerts while the backend refreshes. The feed updates automatically; each alert shows its own reading date.';
                 note.style.cssText = 'padding: 10px 14px; margin-bottom: 12px; border-radius: 10px; background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.4); color: #fbbf24; font-size: 0.82rem; font-weight: 600; text-align: center;';
                 feed.prepend(note);
             }
@@ -344,7 +344,7 @@ async function loadAlerts() {
         if (alertsPaintedFromCache) {
             const showBanner = alertsShouldBanner();
             setCachedAlertsNote(showBanner
-                ? 'Showing last known alerts — the backend is waking from sleep. Retrying automatically every 15 s; nothing here is presented as live.'
+                ? 'Showing last known alerts while the backend refreshes. Retrying automatically every 15 s; each alert shows its own reading date.'
                 : 'Showing last known alerts.');
             const badge = document.getElementById('alertCountBadge');
             if (badge && showBanner) {
@@ -757,7 +757,7 @@ async function deleteAlertInner(alertId) {
     // the alert came straight back on reload. The local dismissal holds
     // in this browser whatever the server does; the DELETE below is
     // for cross-browser permanence only, capped at 10 s, retried once
-    // after 30 s if the backend was still waking.
+    // after 30 s if the backend response was still delayed.
     if (key) {
         const dismissedKeys = loadStoredKeys(DISMISSED_SYNTHETIC_LS_KEY);
         dismissedKeys.add(key);
@@ -806,7 +806,7 @@ async function deleteAlertInner(alertId) {
     if (!serverOk) {
         // Synthetic: still dismissed in this browser (localStorage key
         // is authoritative here); say the server sync is pending and
-        // retry once so a backend that was still waking gets the key
+        // retry once so the backend receives the key
         // for other browsers/devices.
         showAlertNotice(label
             ? `Dismissed in this browser \u2014 server sync pending; it will not return for the ${label} reading here.`
@@ -836,7 +836,7 @@ async function saveSafetyThresholds() {
     const payload = {
         tdsThreshold: numOr('tdsThreshold', 450),
         lowLevelThreshold: numOr('levelThreshold', 20),
-        overflowThreshold: numOr('overflowThreshold', 85),
+        overflowThreshold: Math.min(85, numOr('overflowThreshold', 85)),
         turbidityThreshold: numOr('turbidityThreshold', 5)
     };
 
@@ -859,7 +859,7 @@ async function saveSafetyThresholds() {
         }
     } catch (err) {
         console.error('Save error:', err);
-        showAlertNotice('Connection problem while saving — the backend may be waking from sleep. Please try again.', true);
+        showAlertNotice('Connection problem while saving — the backend did not confirm the save. Please try again.', true);
         if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Save Safety Limits'; }
     }
 }

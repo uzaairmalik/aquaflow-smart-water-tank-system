@@ -23,10 +23,10 @@
 //      the same pattern dashboard.js uses for its forecast chart.
 //   4. Single-dot chart: on the failed retry the chart was drawn with
 //      forecast=[] and no history, i.e. one current-level point with
-//      nulls either side. Now the last-known series (cached payload,
-//      server stale copy, or the canonical 08 Oct 2026 endpoints
-//      below) is painted immediately and labelled, and the chart
-//      note says exactly what is plotted.
+//      nulls either side. Now a real last-known series (cached payload
+//      or server stale copy) is painted immediately and labelled; with
+//      none available the page shows a neutral loading state, never a
+//      superseded snapshot.
 
 document.addEventListener('DOMContentLoaded', () => {
     initPredictions();
@@ -87,74 +87,41 @@ let lastPredData = null;
 let lastCurrData = null;
 let lastPollerCurr = null; // /current payload from the shared app.js poller
 let lastHistData = null;
-// Render state of the last paint: { stale, canonical, dateLabel }.
-let lastRenderState = { stale: true, canonical: true, dateLabel: '08 Oct 2026' };
+// Render state of the last paint: { stale, historical, dateLabel }.
+let lastRenderState = { stale: true, historical: false, dateLabel: null, loading: true };
 let predLoading = false;
 let predNeedsRetry = false;
 let predRetryTimer = null;
 let predRetryAttempt = 0;
 let predHistoryToken = 0;
 // Backoff while the Render free-tier backend wakes (30-60 s+).
-const PRED_RETRY_DELAYS_MS = [8000, 15000, 30000, 30000, 60000];
+const PRED_RETRY_DELAYS_MS = [5000, 10000, 20000, 30000];
 
-// Canonical last-known forecast — HISTORICAL Oct LSTM snapshot, retained
-// only as the labelled last-known fallback; it is NOT the current method.
-// The live forecast is 1-step damped persistence (k=0.70, ~9 s); no
-// y(t-1) is stored for the canonical reading, so no honest damped value
-// can be recomputed for it here. ONLY values already in this repo:
-//   current 45.4%, TDS 519 ppm, turbidity 6.30 NTU, temp 23.3 C,
-//   pump off — canonical last real reading, 2026-10-08
-//   (dashboard.js renderFallbackDashboard, quality.js, history.js).
-//   step +1 = 44.8%, step +6 (historical Expected) = 44.5% — recorded in
-//   templates/predictions.html / dashboard.html comments.
-//   R² = 0.9982 — historical training-file score, not live accuracy.
-// Steps +2..+5 and the MAE are NOT stored anywhere in the web app, so
-// they stay null / unshown rather than interpolated or invented.
-const CANONICAL_LAST_KNOWN = {
-    dateLabel: '08 Oct 2026',
-    pred: {
-        data_available: true,
-        data_source: 'last-known-canonical',
-        current_level: 45.4,
-        forecast: [
-            { predicted_level: 44.8 },
-            { predicted_level: null },
-            { predicted_level: null },
-            { predicted_level: null },
-            { predicted_level: null },
-            { predicted_level: 44.5 }
-        ],
-        forecast_is_live: false,
-        forecast_status: 'historical_snapshot_not_live',
-        forecast_method: 'historical_lstm_snapshot',
-        forecast_k: null,
-        next_step_forecast: null,
-        anomaly_score: null,
-        anomaly_score_status: 'unavailable_historical_snapshot',
-        isolation_forest_status: 'unavailable_historical_snapshot',
-        depletion_estimate_status: 'unavailable_historical_snapshot',
-        shadow_forecast: null,
-        stale: true,
-        canonical_last_known: true,
-        model_metrics: { r2_score: 0.9982, mae: null, rmse: null, skill_vs_persistence: null },
-        prediction_model: { name: 'Historical Oct LSTM snapshot (not deployed)', online: false, status: 'historical_snapshot_not_live' },
-        anomaly_model: { name: 'Isolation Forest (shadow)', online: false, status: 'unavailable_historical_snapshot' }
-    },
-    curr: {
-        data_available: true,
-        data_source: 'last-known-canonical',
-        timestamp: '2026-10-08T12:50:46+05:00', // 12:50 PKT, matches server canonical reading + synthetic dismissal key
-        envelope_flag: null,
-        anomaly_score: null,
+// A historical snapshot payload may still arrive from the server; it
+// is recognised by this date label and labelled as historical wherever
+// it is shown. It is never painted as the initial state: before real
+// data arrives the page shows a neutral loading state, and a real
+// last-known payload (tab cache / shared current) paints instead.
+const HISTORICAL_SNAPSHOT_DATE_LABEL = '08 Oct 2026';
+
+function loadingPredPlaceholder() {
+    return {
+        data_available: false, data_source: 'loading', current_level: null,
+        forecast: [],
+        model_metrics: { r2_score: null, mae: null, rmse: null, skill_vs_persistence: null },
+        prediction_model: { name: 'Damped Persistence (k=0.70)' }
+    };
+}
+function loadingCurrPlaceholder() {
+    return {
+        data_available: false, data_source: 'loading', timestamp: null,
+        envelope_flag: null, anomaly_score: null,
         sensors: {
-            water_level: 45.4,
-            tds_ppm: 519,
-            turbidity_ntu: 6.30,
-            temperature_c: 23.3,
-            pump_state: false
+            water_level: null, tds_ppm: null, turbidity_ntu: null,
+            temperature_c: null, pump_state: null
         }
-    }
-};
+    };
+}
 
 // Client-side last-good forecast, tab-scoped sessionStorage like the
 // shared current/alerts cache (app.js). Separate key because app.js
@@ -164,7 +131,6 @@ const PRED_CACHE_KEY = 'aquaflow:lastKnownPredictions-v1';
 
 function forecastListOf(pred) {
     if (Array.isArray(pred?.forecast) && pred.forecast.length > 0) return pred.forecast;
-    if (Array.isArray(pred?.quality_forecast_54s)) return pred.quality_forecast_54s;
     if (Array.isArray(pred?.quality_forecast_24h)) return pred.quality_forecast_24h;
     return [];
 }
@@ -186,16 +152,15 @@ function readPredCache() {
     try {
         const parsed = JSON.parse(sessionStorage.getItem(PRED_CACHE_KEY) || 'null');
         if (!parsed || typeof parsed !== 'object' || !isUsablePred(parsed.pred)) return null;
-        // Bug 5: a tab cache from the canonical-reading era whose final
-        // step is not the recorded 44.5% (e.g. a re-computed 45.1%
-        // rollout cached before the server pin) must not paint first
-        // and then flip to 44.5% when the server answer lands.
+        // A tab cache from the superseded snapshot era must not paint
+        // first and then flip when the server answer for the latest
+        // recorded reading lands.
         const steps = forecastListOf(parsed.pred)
             .map(p => (p?.predicted_level != null ? Number(p.predicted_level) : null))
             .filter(v => v !== null && Number.isFinite(v));
-        const canonicalEra = readingDateLabel(parsed.currTimestamp) === CANONICAL_LAST_KNOWN.dateLabel
+        const historicalEra = readingDateLabel(parsed.currTimestamp) === HISTORICAL_SNAPSHOT_DATE_LABEL
             || (parsed.pred.current_level != null && Number(parsed.pred.current_level) === 45.4);
-        if (canonicalEra && steps.length && Math.abs(steps[steps.length - 1] - 44.5) > 0.05) {
+        if (historicalEra && steps.length && Math.abs(steps[steps.length - 1] - 44.5) > 0.05) {
             try { sessionStorage.removeItem(PRED_CACHE_KEY); } catch (e) { /* ignore */ }
             return null;
         }
@@ -228,24 +193,19 @@ function readingDateLabel(isoString) {
 
 /* Resolve what to paint. Each source judged on its own (no
    all-or-nothing gate). Fallback per source: fresh -> server stale
-   -> tab cache / shared last-known current -> canonical endpoints.
+   -> tab cache / shared last-known current -> neutral loading state.
    fresh = BOTH calls answered from the backend just now. */
 function resolvePredState(pred, curr) {
     const predFresh = isUsablePred(pred) && pred.data_source === 'backend';
     const currFresh = isUsableCurr(curr) && curr.data_source === 'backend';
 
     let effPred = null;
-    let canonical = false;
+    let historical = false;
     if (isUsablePred(pred)) {
         effPred = pred;
     } else {
         const cached = readPredCache();
-        if (cached) {
-            effPred = cached.pred;
-        } else {
-            effPred = CANONICAL_LAST_KNOWN.pred;
-            canonical = true;
-        }
+        effPred = cached ? cached.pred : loadingPredPlaceholder();
     }
 
     let effCurr = null;
@@ -256,30 +216,29 @@ function resolvePredState(pred, curr) {
             ? window.AquaFlow.readLastKnown() : null;
         effCurr = (shared && isUsableCurr(shared.current))
             ? shared.current
-            : CANONICAL_LAST_KNOWN.curr;
+            : loadingCurrPlaceholder();
     }
 
-    // Canonical flag follows the payload actually shown (the chart
-    // re-resolves an already-resolved canonical payload). The server
-    // canonical payload is data_source 'stale' + canonical_last_known.
-    if (effPred?.data_source === 'last-known-canonical'
-            || effPred?.canonical_last_known === true) canonical = true;
+    // Historical flag follows the payload actually shown (the chart
+    // re-resolves an already-resolved payload). A server historical
+    // payload is data_source 'stale' + canonical_last_known.
+    if (effPred?.canonical_last_known === true) historical = true;
 
-    // Never pair a fresh reading from a returned sensor with the
-    // canonical 08 Oct 2026 forecast/current (or vice versa): the
+    // Never pair a fresh reading from a returned sensor with a
+    // historical snapshot forecast/current (or vice versa): the
     // cross-era net delta would mislead. Show the fresh side only
     // and let the retry fill the rest.
-    if (currFresh && canonical && readingDateLabel(curr.timestamp) !== CANONICAL_LAST_KNOWN.dateLabel) {
+    if (currFresh && historical && readingDateLabel(curr.timestamp) !== HISTORICAL_SNAPSHOT_DATE_LABEL) {
         effPred = {
             data_available: true, data_source: 'partial',
             current_level: curr.sensors.water_level, forecast: [],
             model_metrics: { r2_score: null, mae: null, rmse: null, skill_vs_persistence: null },
             prediction_model: { name: 'Damped Persistence (k=0.70)' }
         };
-        canonical = false;
+        historical = false;
     }
-    if (predFresh && effCurr === CANONICAL_LAST_KNOWN.curr
-            && pred.current_level != null && Number(pred.current_level) !== 45.4) {
+    if (predFresh && !isUsableCurr(effCurr)
+            && pred.current_level != null) {
         effCurr = {
             data_available: true, data_source: 'partial', timestamp: null,
             envelope_flag: null, anomaly_score: null,
@@ -293,15 +252,16 @@ function resolvePredState(pred, curr) {
     const stale = !(predFresh && currFresh);
     const dateLabel = readingDateLabel(effCurr?.timestamp)
         || effPred?.last_reading_date
-        || (canonical ? CANONICAL_LAST_KNOWN.dateLabel : null);
-    return { pred: effPred, curr: effCurr, stale, canonical, dateLabel, fresh: !stale };
+        || (historical ? HISTORICAL_SNAPSHOT_DATE_LABEL : null);
+    const loading = !isUsablePred(effPred) && !isUsableCurr(effCurr);
+    return { pred: effPred, curr: effCurr, stale, historical, dateLabel, fresh: !stale, loading };
 }
 
 function lastKnownLabel(state) {
     return state.dateLabel ? `Last known · ${state.dateLabel}` : 'Last known';
 }
 
-/* Mid-sentence form — keep the month capitalised ("08 Oct 2026"). */
+/* Mid-sentence form — keep the month capitalised. */
 function lastKnownLabelLower(state) {
     return lastKnownLabel(state).replace(/^Last/, 'last');
 }
@@ -329,34 +289,51 @@ function clearPredRetry() {
 
 function schedulePredRetry(state) {
     clearPredRetry();
-    // Backend reachable + stale reading = sensor offline, NOT a waking
-    // backend. This is a settled state: say so with the check time and
-    // stop the retry loop (the old code kept retrying, then latched
-    // "backend still waking" forever — contradicting the homepage ping
-    // saying "Backend awake"). A fresh sensor reading arriving via the
-    // shared poller re-runs initPredictions (aquaflow:data handler).
+    // Once real last-known data is on screen the pill settles at once:
+    // it names the last recorded reading and the check time, and never
+    // sits on a "backend waking" message next to data that has loaded.
+    // A silent retry still runs so the page recovers by itself; a fresh
+    // sensor reading via the shared poller also re-runs initPredictions.
     const backendReachable = state.pred?.backend_reachable === true
         || state.curr?.backend_reachable === true;
-    if (backendReachable) {
-        predNeedsRetry = false;
-        predRetryAttempt = 0;
+    const hasLastKnown = !state.loading
+        && (isUsablePred(state.pred) || isUsableCurr(state.curr));
+    if (hasLastKnown) {
         const checked = new Date().toLocaleTimeString('en-GB', {
             timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit'
         });
-        setText('predSyncPill',
-            `${lastKnownLabel(state)} — sensor offline · backend reachable · checked ${checked} PKT`);
+        setText('predSyncPill', backendReachable
+            ? `${lastKnownLabel(state)} — sensor offline · backend reachable · checked ${checked} PKT`
+            : `${lastKnownLabel(state)} — device currently switched off · checked ${checked} PKT`);
+        if (backendReachable) {
+            predNeedsRetry = false;
+            predRetryAttempt = 0;
+            return;
+        }
+        if (predRetryAttempt < PRED_RETRY_DELAYS_MS.length) {
+            const delay = PRED_RETRY_DELAYS_MS[predRetryAttempt];
+            predRetryAttempt += 1;
+            predNeedsRetry = true;
+            predRetryTimer = setTimeout(() => {
+                predRetryTimer = null;
+                initPredictions();
+            }, delay);
+        } else {
+            predNeedsRetry = true; // shared poller recovery stays armed
+        }
         return;
     }
+    // No recorded data yet: neutral loading pill with a short retry.
     if (predRetryAttempt >= PRED_RETRY_DELAYS_MS.length) {
         predNeedsRetry = true;
-        setText('predSyncPill', `${lastKnownLabel(state)} — backend still waking; tap Sync to retry`);
+        setText('predSyncPill', 'Recorded forecast is not available yet — tap Sync to retry');
         return;
     }
     const delay = PRED_RETRY_DELAYS_MS[predRetryAttempt];
     predRetryAttempt += 1;
     predNeedsRetry = true;
     setText('predSyncPill',
-        `${lastKnownLabel(state)} — backend waking, retrying in ${Math.round(delay / 1000)} s…`);
+        `Loading recorded forecast — retrying in ${Math.round(delay / 1000)} s…`);
     predRetryTimer = setTimeout(() => {
         predRetryTimer = null;
         initPredictions();
@@ -368,14 +345,17 @@ async function initPredictions() {
     predLoading = true;
     const historyToken = ++predHistoryToken;
 
-    // Instant paint: labelled last-known forecast + current instead
-    // of "—" cards and an empty chart during the cold-start wait.
+    // Instant paint: a real labelled last-known forecast + current when
+    // this tab already holds one; otherwise a neutral loading state
+    // with next-step (~9 s) labels. A superseded snapshot never paints.
     if (!lastPredData && !lastCurrData) {
         const initial = resolvePredState(null, null);
         lastRenderState = initial;
         renderPredictionMetrics(initial.pred, initial.curr, initial);
         renderPredictionChart('24h', initial.pred, initial.curr, lastHistData);
-        setText('predSyncPill', `${lastKnownLabel(initial)} — refreshing…`);
+        setText('predSyncPill', initial.loading
+            ? 'Loading recorded forecast…'
+            : `${lastKnownLabel(initial)} — refreshing…`);
     }
 
     // Dedupe (2026-12-11): the shared app.js poller already requests
@@ -455,14 +435,48 @@ function renderPredictionMetrics(pred, curr, state) {
     const curLevelRaw = curr?.sensors?.water_level ?? pred?.current_level;
     const curLevel = curLevelRaw == null ? null : Number(curLevelRaw);
     if (curLevel === null || !Number.isFinite(curLevel)) {
+        // Neutral loading state: next-step (~9 s) labels, no values.
         setText('predCurLevel', '—');
+        setText('predForecastLevel', '—');
+        setText('predPanelLevel', '—');
+        setText('predNetDelta', '—');
+        setText('predDropRate', '1 step · ~9s');
+        setText('predExpectedLabel', 'Expected (next reading, +9 s)');
+        setText('predPanelExpectedLabel', 'Expected level (next reading, +9 s, as above)');
+        setText('predPanelHorizon', 'Next-step baseline horizon (~9 s)');
+        setText('predModelTitle', 'Water Level Trajectory & Forecast (damped persistence)');
+        setText('panelModelTitle', 'Smart Level Forecast (damped persistence)');
+        setText('panelMetricsNote', 'Held-out next-step scores (Sep 2026 export, sessions 4–6). MAE/R² are not reported for the deployed damped-persistence forecast.');
+        hideMetricBadge('panelR2Badge');
+        hideMetricBadge('panelMaeVal');
+        setText('weightValLevel', '—');
+        setText('weightValPump', '—');
+        setText('weightValTemp', '—');
+        setText('weightValTds', '—');
+        setText('weightValTurb', '—');
+        setText('vectorTds', '—');
+        setText('vectorTurb', '—');
+        setText('vectorTemp', '—');
+        setText('vectorLevel', '—');
+        const gapCard = document.getElementById('predStepsGap');
+        if (gapCard) gapCard.hidden = true;
+        for (let i = 1; i <= 6; i++) {
+            const stepEl = document.getElementById(`step${i}Val`);
+            if (stepEl) stepEl.textContent = '—';
+            const subEl = stepEl?.parentElement?.querySelector('.step-sub');
+            if (subEl) subEl.textContent = i === 1 ? 'next step · ~9 s' : '—';
+            const card = stepEl?.closest('.step-card');
+            if (card) card.style.display = i === 1 ? '' : 'none';
+        }
+        setText('predStepsNote', 'Next-step baseline forecast (damped persistence, k=0.70, ~9 s) is loading — shown exactly as returned once it arrives, never interpolated.');
+        updateAnomalyUI({ offline: true, reason: 'Recorded reading inputs are loading…' });
         return;
     }
     const mismatchNote = document.getElementById('predLevelMismatchNote');
     if (mismatchNote) {
         const inputLevel = pred?.forecast_input_level ?? pred?.current_level;
         const mismatch = pred?.level_mismatch === true
-            || (inputLevel != null && Math.abs(Number(inputLevel) - curLevel) > 0.1 && !state.canonical);
+            || (inputLevel != null && Math.abs(Number(inputLevel) - curLevel) > 0.1 && !state.historical);
         mismatchNote.hidden = !mismatch;
         if (mismatch) mismatchNote.textContent = pred.level_mismatch_note
             || `Forecast was computed from an older reading (${Number(inputLevel).toFixed(1)}%), not the latest reading (${curLevel.toFixed(1)}%) shown above.`;
@@ -479,20 +493,20 @@ function renderPredictionMetrics(pred, curr, state) {
     const horizonText = forecastList.length > 0
         ? `${forecastList.length} step${forecastList.length === 1 ? '' : 's'} · ~${forecastList.length * 9}s`
         : '—';
-    // "Expected" is Reading +1 under the 1-step contract; only the
-    // historical canonical snapshot's Expected is its final step +6.
-    setText('predExpectedLabel', state.canonical
+    // "Expected" is Reading +1 under the 1-step contract; only a
+    // historical snapshot payload's Expected is its final step +6.
+    setText('predExpectedLabel', state.historical
         ? 'Expected (historical final step +6)'
         : forecastList.length > 1
             ? `Expected (step +${forecastList.length}, final)`
             : 'Expected (next reading, +9 s)');
-    setText('predPanelExpectedLabel', state.canonical
+    setText('predPanelExpectedLabel', state.historical
         ? 'Expected level (historical step +6, as above)'
         : forecastList.length > 1
             ? `Expected level (step +${forecastList.length}, as above)`
             : 'Expected level (next reading, +9 s, as above)');
-    setText('predPanelHorizon', state.canonical
-        ? 'Historical final of 6 steps, ~54 s snapshot horizon'
+    setText('predPanelHorizon', state.historical
+        ? 'Historical final of 6 steps (snapshot horizon)'
         : forecastList.length > 1
             ? `Final of ${forecastList.length} steps, ~${forecastList.length * 9} s horizon`
             : 'Next-step baseline horizon (~9 s)');
@@ -500,8 +514,8 @@ function renderPredictionMetrics(pred, curr, state) {
     setText('predCurLevel', `${curLevel.toFixed(1)}%`);
     setText('predForecastLevel', forecastLevel === null ? '—' : `${forecastLevel.toFixed(1)}%`);
     setText('predPanelLevel', forecastLevel === null ? '—' : `${forecastLevel.toFixed(1)}%`);
-    // Percentage points, not %: e.g. 45.4% -> 44.5% is −0.9 pp (the %/h
-    // slope extrapolated from it lives on the Dashboard tile).
+    // Percentage points, not % (the %/h slope extrapolation, when shown,
+    // lives on the Dashboard tile).
     setText('predNetDelta', netDelta === null ? '—' : formatDelta(netDelta, false).replace('%', ' pp'));
     setText('predDropRate', horizonText);
     if (!state.stale) {
@@ -513,9 +527,9 @@ function renderPredictionMetrics(pred, curr, state) {
     }
     // Stale pill copy owned by initPredictions/schedulePredRetry.
 
-    if (state.canonical) {
-        setText('predModelTitle', `Water Level Trajectory & Forecast (historical Oct LSTM snapshot, ${lastKnownLabelLower(state)})`);
-        setText('panelModelTitle', `Historical Oct LSTM snapshot forecast (${lastKnownLabelLower(state)})`);
+    if (state.historical) {
+        setText('predModelTitle', `Water Level Trajectory & Forecast (historical LSTM snapshot, ${lastKnownLabelLower(state)})`);
+        setText('panelModelTitle', `Historical LSTM snapshot forecast (${lastKnownLabelLower(state)})`);
     } else if (state.stale) {
         const staleModel = pred?.prediction_model?.name;
         setText('predModelTitle', staleModel
@@ -529,11 +543,11 @@ function renderPredictionMetrics(pred, curr, state) {
         setText('panelModelTitle', `${pred.prediction_model.name} Forecast`);
     }
     // Live contract metrics: RMSE + skill vs persistence (mae/r2 null).
-    // R²/MAE badges remain only for the historical canonical snapshot
+    // R²/MAE badges remain only for a historical snapshot payload
     // (or a legacy payload that still reports them).
     if (pred?.model_metrics?.r2_score != null) {
-        setMetricBadge('panelR2Badge', state.canonical
-            ? `Historical R² = ${pred.model_metrics.r2_score} (Oct LSTM snapshot)`
+        setMetricBadge('panelR2Badge', state.historical
+            ? `Historical R² = ${pred.model_metrics.r2_score} (historical LSTM snapshot)`
             : `R² = ${pred.model_metrics.r2_score}`);
     } else if (pred?.model_metrics?.rmse != null) {
         setMetricBadge('panelR2Badge', `RMSE = ${pred.model_metrics.rmse} pts`);
@@ -549,7 +563,7 @@ function renderPredictionMetrics(pred, curr, state) {
     } else {
         hideMetricBadge('panelMaeVal');
     }
-    setText('panelMetricsNote', state.canonical
+    setText('panelMetricsNote', state.historical
         ? `${lastKnownLabel(state)} historical LSTM snapshot — not the current method (live: next-step damped persistence, k=0.70). R² is a training-file score (9,594 readings, Sep 2026 export) — not held-out accuracy. MAE and steps +2…+5 are not stored in the web app, so they are not shown.`
         : (pred?.model_metrics?.rmse != null || pred?.model_metrics?.skill_vs_persistence != null)
             ? 'Held-out next-step scores (Sep 2026 export, sessions 4–6). MAE/R² are not reported for the deployed damped-persistence forecast.'
@@ -568,7 +582,7 @@ function renderPredictionMetrics(pred, curr, state) {
     setText('weightValTurb', curr?.sensors?.turbidity_ntu != null ? `${Number(curr.sensors.turbidity_ntu).toFixed(2)} NTU` : '—');
 
     // Step cards: ~9 s apart. Missing step = '—', never interpolated.
-    // Canonical paint: steps +2..+5 say "not stored", not "offline".
+    // Historical snapshot: steps +2..+5 say "not stored", not "offline".
     let previousVal = curLevel;
     let previousStepKnown = true;
     for (let i = 1; i <= 6; i++) {
@@ -588,33 +602,33 @@ function renderPredictionMetrics(pred, curr, state) {
             previousStepKnown = true;
         } else {
             if (stepEl) stepEl.textContent = '—';
-            if (subEl) subEl.textContent = state.canonical ? 'not stored' : 'no forecast';
+            if (subEl) subEl.textContent = state.historical ? 'not stored' : 'no forecast';
             previousStepKnown = false;
         }
     }
-    // Canonical snapshot: collapse the four unstored step cards into
+    // Historical snapshot: collapse the four unstored step cards into
     // the one gap card, keeping historical +1/+6 visible. Otherwise
     // hide step cards beyond the returned horizon (1-step contract:
     // only Reading +1 shows; +2…+6 must not render as "no forecast").
     const gapCard = document.getElementById('predStepsGap');
-    if (gapCard) gapCard.hidden = !state.canonical;
+    if (gapCard) gapCard.hidden = !state.historical;
     for (let i = 1; i <= 6; i++) {
         const card = document.getElementById(`step${i}Val`)?.closest('.step-card');
         if (!card) continue;
-        card.style.display = state.canonical
+        card.style.display = state.historical
             ? (i === 1 || i === 6 ? '' : 'none')
             : (i <= forecastList.length ? '' : 'none');
     }
     // Provenance, one truth everywhere: the live backend forecast is
     // 1-step damped persistence (k=0.70, ~9 s), shown exactly as
-    // returned — nothing here is interpolated. Only the offline
-    // canonical historical LSTM snapshot stores just +1/+6, so
+    // returned — nothing here is interpolated. Only a historical
+    // LSTM snapshot payload stores just +1/+6, so
     // +2…+5 stay blank there. allStepsPresent must require a full
     // 6-step array: slice(0,6).every(...) alone is vacuously true
     // for the 1-step live forecast.
     const allStepsPresent = forecastList.length >= 6 && forecastList.slice(0, 6)
         .every(p => p?.predicted_level != null && Number.isFinite(Number(p.predicted_level)));
-    setText('predStepsNote', state.canonical
+    setText('predStepsNote', state.historical
         ? `${lastKnownLabel(state)} historical LSTM snapshot (not the current method): only Reading +1 and Reading +6 are stored in the web app; Readings +2…+5 are not stored and are not interpolated. “Expected” above is the historical Reading +6, the final snapshot step.`
         : forecastList.length === 1
             ? 'Next-step baseline forecast (damped persistence, k=0.70, ~9 s), shown exactly as returned — not interpolated. “Expected” above is Reading +1. Longer-horizon models are research-only and are not shown as live.'
@@ -625,8 +639,8 @@ function renderPredictionMetrics(pred, curr, state) {
                     : 'No forecast step was returned by the backend — nothing is interpolated.');
 
     // Defect 8: envelope flag is the deployed decision; raw IF score
-    // is a separate line. No flag on the shown reading (canonical
-    // paint / partial failure): apply the envelope rules named under
+    // is a separate line. No flag on the shown reading (historical
+    // snapshot / partial failure): apply the envelope rules named under
     // the panel to the shown values, labelled last-known; no breach
     // and no flag stays unknown. Never the clamped confidence.
     const envelopeFlag = curr?.envelope_flag ?? curr?.anomaly_flag ?? null;
@@ -778,7 +792,8 @@ function renderPredictionChart(range, pred = lastPredData, curr = lastCurrData, 
     if (!canvas || typeof Chart === 'undefined') return;
 
     // Resolve fallbacks so chip clicks / theme toggles after a failed
-    // load redraw the labelled last-known series — never a lone dot.
+    // load redraw the labelled last-known series, or the neutral
+    // loading state when none is available — never a lone dot.
     const state = resolvePredState(pred, curr);
     const effPred = state.pred;
     const effCurr = state.curr;
@@ -814,7 +829,7 @@ function renderPredictionChart(range, pred = lastPredData, curr = lastCurrData, 
         : windowRows;
     histChrono.forEach(r => {
         const d = new Date(r.timestamp);
-        // Date + time on every label: time-only labels made Oct 2026
+        // Date + time on every label: time-only labels made recorded
         // rows read as today (Bug 7).
         labels.push(isNaN(d.getTime()) ? (r.timestamp || '')
             : `${readingDateLabel(r.timestamp)} ${d.toLocaleTimeString('en-US', pktTimeOpts)}`);
@@ -825,12 +840,12 @@ function renderPredictionChart(range, pred = lastPredData, curr = lastCurrData, 
     const anchorDate = effCurr?.timestamp ? new Date(effCurr.timestamp) : null;
     labels.push(anchorDate && !isNaN(anchorDate.getTime())
         ? `${readingDateLabel(effCurr.timestamp)} ${anchorDate.toLocaleTimeString('en-US', pktTimeOpts)}`
-        : (state.dateLabel || 'Last reading'));
+        : (state.loading ? 'Loading…' : (state.dateLabel || 'Last reading')));
     historical.push(curLevel);
     predicted.push(curLevel);
     // Live contract plots only the returned horizon (1 step, +9 s);
-    // the historical canonical snapshot keeps its stored +1…+6 axis.
-    const chartSteps = state.canonical ? 6 : Math.max(1, forecastList.length);
+    // a historical snapshot payload keeps its stored +1…+6 axis.
+    const chartSteps = state.historical ? 6 : Math.max(1, forecastList.length);
     for (let step = 1; step <= chartSteps; step++) {
         labels.push(`+${step * 9}s`);
         historical.push(null);
@@ -845,13 +860,18 @@ function renderPredictionChart(range, pred = lastPredData, curr = lastCurrData, 
         || effCurr?.backend_reachable === true;
     const syncPhrase = backendReachable
         ? 'sensor offline, backend reachable'
-        : 'backend waking, retrying';
+        : state.loading
+            ? 'loading recorded data'
+            : 'device currently switched off';
     const horizonPhrase = forecastList.length > 1
         ? `forecast steps +1…+${forecastList.length}`
         : 'next-step forecast (+9 s)';
-    if (state.canonical && histChrono.length === 0) {
+    if (state.loading && histChrono.length === 0) {
         setText('predChartNote',
-            `${lastKnownLabel(state)} historical LSTM snapshot (not the current method) — ${syncPhrase}. Only the stored snapshot endpoints are plotted (current 45.4%, step +1 44.8%, step +6 44.5%); steps +2…+5 are not stored in the web app, so the dashed line connects the known points only.`);
+            'Recorded history and the next-step damped-persistence forecast (~9 s) are loading…');
+    } else if (state.historical && histChrono.length === 0) {
+        setText('predChartNote',
+            `${lastKnownLabel(state)} historical LSTM snapshot (not the current method) — ${syncPhrase}. Only the stored snapshot endpoints are plotted; steps +2…+5 are not stored in the web app, so the dashed line connects the known points only.`);
     } else if (state.stale || histStale) {
         setText('predChartNote',
             `${lastKnownLabel(state)} — ${syncPhrase}. Dashed line: the last backend-computed ${horizonPhrase}, plotted as returned (not interpolated). Plotted exactly as recorded, including 0% stretches (e.g. 04:40–06:41 AM) and the ~59% spike before the drop to ~42.5%. A long flat 0% looks like a sensor dropout, not a verified empty tank — the backend does not flag dropouts, so the chart cannot distinguish them.`);
@@ -859,7 +879,9 @@ function renderPredictionChart(range, pred = lastPredData, curr = lastCurrData, 
         setText('predChartNote',
             `Dashed line: backend-computed ${horizonPhrase} (damped persistence, k=0.70), plotted as returned (not interpolated). Plotted exactly as recorded, including 0% stretches (e.g. 04:40–06:41 AM) and the ~59% spike before the drop to ~42.5%. A long flat 0% looks like a sensor dropout, not a verified empty tank — the backend does not flag dropouts, so the chart cannot distinguish them.`);
     }
-    canvas.setAttribute('aria-label', state.canonical
+    canvas.setAttribute('aria-label', state.loading
+        ? 'Chart loading recorded water level with the next-step forecast'
+        : state.historical
         ? `Chart of last known water level (${state.dateLabel || 'last reading'}) with the historical six-step LSTM snapshot forecast (not live)`
         : state.stale
             ? `Chart of last known water level (${state.dateLabel || 'last reading'}) with the ${horizonPhrase}`

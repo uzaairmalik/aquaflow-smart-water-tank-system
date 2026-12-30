@@ -101,7 +101,7 @@ def test_quality_tds_zero_is_sensor_fault_not_excellent():
 def test_quality_normal_reading_scores_with_disclosure():
     q = app_module.assess_water_quality(200, 0.4, 22)
     assert q['quality_score'] >= 85
-    assert 'uncalibrated' in q['quality_disclosure']
+    assert 'SEN0189' in q['quality_disclosure']
 
 
 def test_current_tds_zero_suppresses_score(client, monkeypatch):

@@ -193,7 +193,10 @@ function renderQualityData(data) {
     // judged against the same thresholds — never a frozen 322 / 0.44 / 22.8.
     const whoTds = document.getElementById('whoTdsState');
     if (whoTds) {
-        if (tds === null) {
+        if (tdsFault) {
+            whoTds.textContent = tds === null ? 'Sensor fault' : `${tds} ppm • Sensor fault`;
+            whoTds.style.color = '#f87171';
+        } else if (tds === null) {
             whoTds.textContent = '—';
             whoTds.style.color = '#94a3b8';
         } else if (tds <= 450) {
@@ -265,7 +268,7 @@ function renderQualityData(data) {
         const circleF = document.getElementById('wqiGaugeCircle');
         if (circleF) { circleF.style.strokeDashoffset = 471.24; circleF.style.stroke = '#ef4444'; }
         const noteF = document.getElementById('wqiFaultNote');
-        if (noteF) { noteF.hidden = false; noteF.textContent = 'Quality score unavailable: ' + (sensorFaults.length ? sensorFaults.join(', ') : 'sensor fault') + '. Turbidity is uncalibrated (dummy-derived in current firmware); any score is an estimate, not a calibrated potability measurement.'; }
+        if (noteF) { noteF.hidden = false; noteF.textContent = 'Quality score unavailable: ' + (sensorFaults.length ? sensorFaults.join(', ') : 'sensor fault') + '. Turbidity is sensed by the SEN0189 sensor on GPIO 35, as demonstrated; the score is an estimate against WHO-based bands.'; }
         return;
     }
     // Calculate WQI (0-100). No TDS and no turbidity = no score:

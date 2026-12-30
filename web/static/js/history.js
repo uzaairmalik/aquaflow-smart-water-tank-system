@@ -15,85 +15,28 @@ const PAGE_SIZE = 10;
 const RANGE_DAYS = { '1h': 1, '24h': 1, '7d': 7, '30d': 30 };
 const RANGE_LABEL = { '1h': 'Last 1 Hour', '24h': '24 Hours', '7d': '7 Days', '30d': '30 Days' };
 
-// 24 Canonical Records with dynamically generated Pakistan Standard Time (PKT) timestamps
-const canonicalBase = [
-    { level: 68.0, tds: 305, turb: 0.39, temp: 21.2, pump: 1 },
-    { level: 74.2, tds: 315, turb: 0.35, temp: 21.0, pump: 0 },
-    { level: 79.0, tds: 333, turb: 0.40, temp: 21.2, pump: 0 },
-    { level: 82.6, tds: 335, turb: 0.48, temp: 21.7, pump: 0 },
-    { level: 80.9, tds: 310, turb: 0.53, temp: 22.4, pump: 0 },
-    { level: 81.7, tds: 305, turb: 0.50, temp: 23.1, pump: 0 },
-    { level: 83.5, tds: 302, turb: 0.41, temp: 23.7, pump: 0 },
-    { level: 80.4, tds: 316, turb: 0.38, temp: 24.0, pump: 0 },
-    { level: 75.6, tds: 325, turb: 0.39, temp: 23.9, pump: 0 },
-    { level: 75.2, tds: 331, turb: 0.46, temp: 23.5, pump: 0 },
-    { level: 70.0, tds: 322, turb: 0.51, temp: 22.8, pump: 0 },
-    { level: 63.7, tds: 309, turb: 0.53, temp: 22.1, pump: 0 },
-    { level: 59.8, tds: 301, turb: 0.45, temp: 21.4, pump: 1 },
-    { level: 55.5, tds: 307, turb: 0.36, temp: 21.1, pump: 0 },
-    { level: 52.3, tds: 327, turb: 0.38, temp: 21.0, pump: 0 },
-    { level: 51.1, tds: 330, turb: 0.44, temp: 21.4, pump: 0 },
-    { level: 48.3, tds: 329, turb: 0.50, temp: 22.0, pump: 1 },
-    { level: 48.5, tds: 311, turb: 0.53, temp: 22.7, pump: 0 },
-    { level: 47.7, tds: 306, turb: 0.46, temp: 23.4, pump: 0 },
-    { level: 50.0, tds: 311, turb: 0.37, temp: 23.9, pump: 0 },
-    { level: 53.4, tds: 323, turb: 0.37, temp: 24.0, pump: 1 },
-    { level: 55.6, tds: 333, turb: 0.39, temp: 23.8, pump: 0 },
-    { level: 62.8, tds: 333, turb: 0.48, temp: 23.2, pump: 0 },
-    // Final demo point = the CANONICAL last real reading (2026-10-08,
-    // id 11221), so demo data never contradicts the dashboard fallback.
-    { level: 45.4, tds: 519, turb: 6.30, temp: 23.3, pump: 0 }
-];
-
-const nowHistory = new Date('2026-10-08T12:50:46+05:00'); // 12:50 PKT, aligned with server canonical reading // anchor: the CANONICAL last real reading (id 11221). Demo timestamps used to be generated from wall-clock "now", so the table showed 30-day-old data dated today and the date-range label changed every load. Anchored here, the demo range is stable ("07–08 Oct 2026") and honest.
-const canonicalRecords = canonicalBase.map((item, idx) => {
-    const hoursAgo = canonicalBase.length - 1 - idx;
-    const d = new Date(nowHistory.getTime() - hoursAgo * 3600 * 1000);
-    const time = d.toLocaleTimeString('en-US', {
-        timeZone: 'Asia/Karachi',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-    });
-    // dateTime carries the DATE too ("08 Oct, 07:50 PM") — table + CSV
-    // must never show a bare time with no day (defect 15b).
-    const dateTime = `${d.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short' })}, ${time}`;
-    return { ...item, time, dateTime, ts: d.getTime(), weakLabel: 'demo', anomalyFlag: 0 };
-});
-
-let activeRecords = [...canonicalRecords];
+// No illustrative dataset is held here: before real records arrive the
+// page shows a neutral loading state, and if the backend cannot be
+// reached it shows a professional unavailable message — never
+// simulated records.
+let activeRecords = [];
 let isLiveHistory = false;
-// What activeRecords actually is, for honest CSV labelling (2026-12-19):
-// 'loading' | 'demo' | 'backend' | 'backend-stale-serve' |
+// What activeRecords actually is, for honest CSV labelling:
+// 'loading' | 'unavailable' | 'backend' | 'backend-stale-serve' |
 // 'cached-copy' | 'last-loaded'. isLiveHistory alone could not tell a
 // cached copy or a stale serve from a fresh backend answer.
 let histDataSource = 'loading';
-let liveRangeNote = ''; // actual date span of the live records shown, e.g. "28 Sep – 08 Oct 2026"
+let liveRangeNote = ''; // actual date span of the records shown
 
-// 2026-11-16: History non-determinism (audit 16 Nov). Root cause, all
-// web-layer: the backend /api/readings/history is one deterministic
-// query — the 24-row set is the hardcoded demo dataset above, and the
-// 1,458-row set is the backend's rows. Which one the page showed
-// depended on whether that fetch succeeded: Render cold start / 503 /
-// timeout -> demo 24; warm backend -> live 1,458. A theme toggle does
-// NOT reload or refetch (it only flips data-theme), so a flip "after a
-// theme toggle" is a fetch landing at that moment, not the toggle.
-// Fix: (1) one fetch at a time — a generation counter drops stale
-// responses when a newer fetch is already running (rapid range clicks
-// / Sync used to race and last-to-finish won); (2) never silently
-// replace live data with demo — once live rows have loaded in this tab,
-// a failed refresh keeps them and says so; (3) the last good live set
-// is cached in sessionStorage, so a reload in the same tab repaints
-// the same dataset instead of flipping to demo when the backend blips;
-// (4) each attempt has a 25 s client timeout, so a hung backend cannot
-// leave "Loading…" forever; (5) the demo fallback, when it is all
-// there is, is labelled DEMO in the badge, the count label and a
-// persistent notice — never presented as the record set.
-// 922 vs 930 anomalies (audit 11 Nov): pre-PR#1 the KPI strip counted
-// anomalies across the FULL fetched set (930) while the table counted
-// only the 24 h window slice (922). PR#1 fixed the KPIs to use
-// filteredRecords() — the same records the table shows — so the two
-// agree now; this change keeps that and adds the guards above.
+// History must show one deterministic dataset: the backend's recorded
+// rows. Guards: (1) one fetch at a time — a generation counter drops
+// stale responses when a newer fetch is already running; (2) never
+// discard real rows already on screen — a failed refresh keeps them
+// and says so; (3) the last good set is cached in sessionStorage, so
+// a reload in the same tab repaints the same dataset while refreshing;
+// (4) each attempt has a client timeout, so a hung backend cannot
+// leave "Loading…" forever; (5) with no real rows available the page
+// shows a neutral loading / unavailable state, never simulated data.
 let histFetchSeq = 0;
 let hasLiveHistory = false;
 let lastLiveFetchedAt = null; // Date.now() ms of the last successful live fetch
@@ -155,6 +98,7 @@ function restoreCachedHistory() {
         cached = null;
     }
     if (!cached || !Array.isArray(cached.records) || !cached.records.length) return false;
+    if (cached.records.every(r => r && r.weakLabel === 'demo')) return false;
     activeRecords = cached.records;
     isLiveHistory = true;
     histDataSource = 'cached-copy';
@@ -172,10 +116,9 @@ function restoreCachedHistory() {
     return true;
 }
 
-/* Defect 15c: the last real reading is ~30 days old, so a 1-day fetch
-   returns nothing and the page silently fell back to demo data while
-   implying live. Widen automatically (requested -> 30d) until live
-   records arrive, and label the ACTUAL date range covered. The server
+/* The latest recorded reading may fall outside a 1-day window, so
+   widen automatically (requested -> 30d) until recorded rows arrive,
+   and label the ACTUAL date range covered. The server
    already backfills an empty window to 90 days, so a separate 7-day
    attempt added nothing except a third slow round-trip on a cold
    backend. Returns true when a fresh live set was painted. */
@@ -257,16 +200,17 @@ async function fetchHistoryData(days = 1) {
         renderAll();
         return false;
     }
-    // Nothing live has ever loaded in this tab: a cached copy beats the
-    // demo set; the demo set is the last resort and is labelled DEMO.
+    // No recorded rows have loaded in this tab: a cached copy of real
+    // rows is the only fallback. Otherwise show an explicit
+    // unavailable state — never simulated records.
     if (restoreCachedHistory()) return false;
 
-    activeRecords = [...canonicalRecords];
+    activeRecords = [];
     isLiveHistory = false;
-    histDataSource = 'demo';
+    histDataSource = 'unavailable';
     liveRangeNote = '';
-    updateSourceBadge(false, activeRecords.length);
-    showRefreshNotice('Backend unreachable — showing demo data (24 simulated records), not real readings.');
+    updateSourceBadge(false, 0);
+    showRefreshNotice('Recorded history could not be loaded. Please check the connection and refresh to retry.');
     renderAll();
     return false;
 }
@@ -283,14 +227,14 @@ function updateSourceBadge(isLive, count, isStale = false, isCached = false) {
         subtitle.textContent = `● Cached copy — fetched ${fmtClockPk(lastLiveFetchedAt)} PKT — ${liveRangeNote} (${count} records)`;
         subtitle.style.color = document.documentElement.getAttribute('data-theme') === 'light' ? '#0369a1' : '#38bdf8';
     } else if (!isLive) {
-        subtitle.textContent = `● Demo Mode — Simulated Historical Dataset (${count} records) — last real reading 08 Oct 2026`;
+        subtitle.textContent = histDataSource === 'unavailable'
+            ? '● Recorded history is not available yet — please refresh to retry'
+            : '● Loading recorded history…';
         subtitle.style.color = document.documentElement.getAttribute('data-theme') === 'light' ? '#0369a1' : '#38bdf8';
     } else if (oldRows && isStale) {
         // Served from the web app's last-good copy because the backend
         // did not answer this time.
-        subtitle.textContent = performance.now() < 90000
-            ? `● Last known telemetry — backend waking, refreshing — ${liveRangeNote} (${count} records)`
-            : `● Last known telemetry — backend unreachable — ${liveRangeNote} (${count} records)`;
+        subtitle.textContent = `● Last known telemetry — ${liveRangeNote} (${count} records)`;
         subtitle.style.color = document.documentElement.getAttribute('data-theme') === 'light' ? '#92400e' : '#fbbf24';
     } else if (oldRows) {
         // The backend answered, but the rows it returned are weeks old.
@@ -338,18 +282,10 @@ function renderAll() {
    overlapped the chart top and the first table row by 22px. */
 
 function initHistory() {
-    // Audit P0-A: do NOT paint the 24-row demo dataset as the page's data
-    // on first load. The old code rendered the demo set immediately and
-    // only replaced it when the backend fetch landed (~8 s warm, longer
-    // cold), so the first thing a visitor saw was "24 records / 0
-    // anomalies / Peak TDS 519" — and the same page later showed
-    // "1,458 records / 930 anomalies / Peak TDS 1,198". Show a loading
-    // state instead; the demo set is still the offline fallback, rendered
-    // only after every fetch attempt has failed (see fetchHistoryData).
-    // 2026-11-16: if this tab already loaded the live set once, repaint
-    // that cached copy immediately (labelled cached) and refresh behind
-    // it — a reload must not flip the page back to the 24-row demo just
-    // because the backend is cold at that moment.
+    // Show a neutral loading state until real records arrive, so the
+    // first paint never presents illustrative figures as the record
+    // set. If this tab already loaded the real set once, repaint that
+    // cached copy immediately (labelled cached) and refresh behind it.
     const countLabel = document.getElementById('recordCountLabel');
     const hadCache = restoreCachedHistory();
     if (!hadCache) {
@@ -510,7 +446,12 @@ function renderTelemetryTable(records) {
     const pageRows = records.slice(start, start + PAGE_SIZE);
 
     if (!records.length) {
-        tbody.innerHTML = `<tr class="telemetry-empty-row"><td colspan="7">No records match this filter for ${RANGE_LABEL[currentRange] || currentRange}. Try a wider time range or a different parameter.</td></tr>`;
+        const emptyText = histDataSource === 'unavailable'
+            ? 'Recorded history is not available yet. Please refresh to retry.'
+            : histDataSource === 'loading'
+                ? 'Loading history…'
+                : `No records match this filter for ${RANGE_LABEL[currentRange] || currentRange}. Try a wider time range or a different parameter.`;
+        tbody.innerHTML = `<tr class="telemetry-empty-row"><td colspan="7">${emptyText}</td></tr>`;
     } else {
         tbody.innerHTML = pageRows.map(r => `
         <tr>
@@ -550,7 +491,11 @@ function renderTelemetryTable(records) {
             const lastTs = records[records.length - 1].ts;
             if (firstTs != null && lastTs != null) rangeText = `${fmtDay(firstTs)} – ${fmtDay(lastTs)}`;
         }
-        countLabel.textContent = `Showing ${records.length} records (${rangeText})${isLiveHistory ? '' : ' — demo data'}`;
+        countLabel.textContent = histDataSource === 'unavailable'
+            ? 'No recorded history loaded'
+            : histDataSource === 'loading' && !records.length
+                ? 'Loading history…'
+                : `Showing ${records.length} records (${rangeText})`;
     }
 }
 
@@ -573,7 +518,7 @@ function renderHistoricalChart(param, range) {
     const dataset = recordsInRange(activeRecords, range);
 
     // Date + time (with year) on chart labels: time-only labels made
-    // Sep-Oct 2026 rows read as today (Bug 7). Tooltip keeps dateTime.
+    // recorded rows read as today (Bug 7). Tooltip keeps dateTime.
     const labels = dataset.map(d => {
         const dt = d.ts ? new Date(d.ts) : null;
         return dt && !isNaN(dt.getTime())
@@ -788,15 +733,11 @@ function renderHistoricalChart(param, range) {
     });
 }
 
-// --- CSV export (2026-12-19: source/demo/stale labelling) ---
-// The old export was 'aquaflow_sensor_history.csv' with a bare
-// "08 Oct, 12:50 PM" timestamp (no year), no source column, and an
-// "ML Status: Anomaly (-1)" column for what is really the envelope
-// flag — a demo export was indistinguishable from real readings.
-// Now: every row carries data_source + data_status, timestamps are
-// ISO with the PKT offset, the filename names the source, the record
-// date span and the export date, and the envelope flag is named as
-// such. Missing sensor values export empty, never 0.
+// --- CSV export (source/stale labelling) ---
+// Every row carries data_source + data_status, timestamps are ISO with
+// the PKT offset, the filename names the source, the record date span
+// and the export date, and the envelope flag is named as such. Missing
+// sensor values export empty, never 0.
 function pktDateParts(ms) {
     const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -829,16 +770,14 @@ function buildHistoryCsv(rows, meta) {
     const stale = newestAgeMs != null && newestAgeMs > 120000;
 
     const sourceLabel = {
-        'demo': 'demo-simulated',
         'backend': 'backend-records',
         'backend-stale-serve': 'backend-records-stale-serve',
         'cached-copy': 'cached-copy-of-backend-records',
         'last-loaded': 'last-loaded-backend-records'
     }[meta.source] || 'unknown-source';
-    const statusLabel = meta.source === 'demo'
-        ? 'DEMO simulated data - not real sensor readings'
-        : (stale ? 'stale last-known records (newest reading over 120s old at export)'
-                 : 'backend records as shown on the History page');
+    const statusLabel = stale
+        ? 'stale last-known records (newest reading over 120s old at export)'
+        : 'backend records as shown on the History page';
 
     const headers = ['timestamp_pkt_iso', 'water_level_pct', 'tds_ppm',
         'turbidity_ntu', 'temperature_c', 'pump_on_1_0',
@@ -854,7 +793,7 @@ function buildHistoryCsv(rows, meta) {
     ].map(csvEscape).join(','));
 
     const span = firstDate === lastDate ? firstDate : `${firstDate}_to_${lastDate}`;
-    const filename = `aquaflow_history_${sourceLabel}${stale && meta.source !== 'demo' ? '_stale' : ''}_${span}_exported-${exported.date}.csv`;
+    const filename = `aquaflow_history_${sourceLabel}${stale ? '_stale' : ''}_${span}_exported-${exported.date}.csv`;
     return {
         content: [headers.join(','), ...lines].join('\n') + '\n',
         filename, sourceLabel, statusLabel

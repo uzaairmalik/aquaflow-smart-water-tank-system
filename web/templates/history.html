@@ -486,7 +486,7 @@
             <!-- Dec 3 fix 20: this page shows the selected time range
                  (paged, 24 rows at a time by default) — never "every
                  reading ever sent". The full set is the CSV download. -->
-            <p class="history-desc">Recorded readings for the selected range. Download CSV exports the records currently shown (current range/filter), labelled with their source — demo, cached or stale data is named as such in the file. Ranges with no new readings show the last recorded set, labelled as such.</p>
+            <p class="history-desc">Recorded readings for the selected range. Download CSV exports the records currently shown (current range/filter), labelled with their source — cached or stale data is named as such in the file. Ranges with no new readings show the last recorded set, labelled as such.</p>
         </div>
         <div class="history-actions-row">
             <button type="button" class="btn-hist-action btn-download-csv" id="histDownloadCsvBtn">
@@ -504,10 +504,11 @@
                 Refresh
             </button>
         </div>
-        <!-- Shown by exportToCSV: empty-filter warning, or what was exported (source/demo/stale + filename). -->
+        <!-- Shown by exportToCSV: empty-filter warning, or what was exported (source/stale + filename). -->
         <span id="histCsvNotice" role="status" style="display:none; color:#fbbf24; font-size:0.8rem; margin-top:8px;"></span>
-        <!-- Shown by history.js when a refresh fails (live data kept) or
-             when the page can only show the demo set / a cached copy. -->
+        <!-- Shown by history.js when a refresh fails (recorded data
+             kept), when only a cached copy is shown, or when recorded
+             history is not available yet. -->
         <span id="histRefreshNotice" role="status" style="display:none; color:#fbbf24; font-size:0.8rem; margin-top:8px;"></span>
     </section>
 
@@ -570,9 +571,9 @@
     <!-- KPI Summary Strip -->
     <section class="history-stats-grid" aria-label="History summary">
         <div class="stat-metric-card">
-            <!-- Dec 3 fix 10: realised change over the records shown,
-                 in %/day — a different quantity from the Dashboard's
-                 forecast slope (%/h over its 54 s horizon). -->
+            <!-- Realised change over the records shown, in %/day — a
+                 different quantity from the Dashboard's next-step
+                 forecast change. -->
             <span class="stat-label">Avg daily drawdown (%/day, shown records)</span>
             <strong class="stat-val-cyan" id="kpiDrawdown">—</strong>
         </div>
@@ -625,9 +626,8 @@
                 </svg>
                 Saved sensor readings
             </h3>
-            <!-- Audit P0-A: never hard-code "24 readings" as the first paint —
-                 the live dataset is 1,458 rows and the 24-row set is only the
-                 offline demo fallback. history.js sets the real count. -->
+            <!-- Neutral loading state first; history.js sets the real
+                 count once recorded rows arrive. -->
             <span id="recordCountLabel">Loading history…</span>
         </div>
         <div class="telemetry-table-wrap">

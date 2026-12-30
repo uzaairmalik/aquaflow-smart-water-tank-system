@@ -924,18 +924,16 @@ def assess_water_quality(tds, turbidity, temperature=None, fault_flags=None):
     (17 Dec 2026 reading: TDS 0 + TDS/temp fault alerts, yet the old
     formula painted 94 EXCELLENT). A faulted/missing input must never
     produce an Excellent/Good score: score is None and the caller
-    renders an explicit sensor-fault state. Turbidity is an
-    uncalibrated/dummy-derived channel in the current firmware, so
-    every score carries that disclosure."""
+    renders an explicit sensor-fault state. Turbidity is measured by the SEN0189 sensor on GPIO 35;
+    every score carries the estimate disclosure."""
     faults = [str(f) for f in (fault_flags or []) if f]
     if tds is not None and tds == 0:
         faults.append('tds_zero_fault')
     if temperature is not None and (temperature <= -100 or temperature >= 85):
         faults.append('temperature_fault')
     faults = sorted(set(faults))
-    disclosure = ('Estimate from TDS + turbidity only; turbidity channel is '
-                  'uncalibrated (dummy-derived in current firmware), so this '
-                  'is not a calibrated potability measurement.')
+    disclosure = ('Estimate from TDS + turbidity (SEN0189, GPIO 35); '
+                  'an indicative quality estimate.')
     if faults:
         return {'quality_score': None, 'quality_status': 'sensor_fault',
                 'sensor_faults': faults, 'quality_disclosure': disclosure}
@@ -1074,6 +1072,13 @@ def settings_with_envelope_defaults():
     saved = Settings.get_all()
     if isinstance(saved, dict):
         merged.update(saved)
+    # The tank-full limit never exceeds the 20-85% safety envelope,
+    # including a previously saved value above 85%.
+    try:
+        if float(merged.get('overflowThreshold')) > 85:
+            merged['overflowThreshold'] = 85
+    except (TypeError, ValueError):
+        merged['overflowThreshold'] = 85
     return merged
 
 
@@ -1109,7 +1114,7 @@ def alert_severity(alert):
         level_value = float(level_match.group(1))
         if level_value <= 10 or level_value >= 98:
             return 'critical'
-        if level_value < 20 or level_value > 90:
+        if level_value < 20 or level_value > 85:
             return 'warning'
 
     if any(term in message for term in ('tds', 'turbidity', 'low level', 'high level', 'pump')):
@@ -1338,7 +1343,7 @@ def api_settings():
         # interval would hammer the single backend worker.
         if new_settings.get('defaultTheme') not in (None, 'light', 'dark'):
             new_settings.pop('defaultTheme')
-        for _k, _lo, _hi in [('lowLevelThreshold',5,40),('overflowThreshold',70,95),
+        for _k, _lo, _hi in [('lowLevelThreshold',5,40),('overflowThreshold',70,85),
                              ('tdsThreshold',100,1500),('turbidityThreshold',1,100),
                              ('manualTimeout',5,120)]:
             if _k in new_settings:

@@ -199,7 +199,7 @@
         border-color: rgba(56, 189, 248, 0.4);
     }
     .step-card.is-gap {
-        /* Canonical snapshot: one honest gap card spanning the four
+        /* Historical snapshot: one honest gap card spanning the four
            unstored steps instead of four identical dash cards. */
         grid-column: span 4;
         border-style: dashed;
@@ -641,7 +641,7 @@
         <div>
             <span class="ml-suite-tag">Smart Predictions</span>
             <h2 class="ml-suite-title">Level forecast &amp; anomaly check</h2>
-            <p class="ml-suite-desc">Next-step damped-persistence forecast (~9 s, k=0.70), benchmarked on the 9,594-row Sep 2026 export, plus an Isolation Forest shadow anomaly check on the latest recorded reading (17 Dec 2026; the demonstrated device is currently switched off). The October LSTM rollout is retained only as a labelled historical snapshot for reference.</p>
+            <p class="ml-suite-desc">Next-step damped-persistence forecast (~9 s, k=0.70), benchmarked on the 9,594-row Sep 2026 export, plus an Isolation Forest shadow anomaly check on the latest recorded reading (17 Dec 2026; the demonstrated device is currently switched off).</p>
         </div>
     </section>
 
@@ -653,7 +653,7 @@
                     <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
                 </svg>
                 <h3 id="predModelTitle">Water Level Forecast</h3>
-                <span class="chart-sync-pill" id="predSyncPill" role="status">Last known · 08 Oct 2026 — checking backend…</span>
+                <span class="chart-sync-pill" id="predSyncPill" role="status">Loading recorded forecast…</span>
             </div>
             <div class="time-filter-strip" role="group" aria-label="Chart time range">
                 <button type="button" class="time-chip" data-time="6h" aria-pressed="false">Past 6h</button>
@@ -667,18 +667,17 @@
         <div class="metric-strip-4">
             <div class="strip-metric-item">
                 <span class="strip-label">Last known level</span>
-                <strong id="predCurLevel">45.4%</strong>
+                <strong id="predCurLevel">—</strong>
             </div>
             <div class="strip-metric-item">
                 <!-- Live contract: "Expected" is Reading +1 (next
-                     reading, +9 s). JS relabels it as the historical
-                     final step +6 only for the canonical snapshot. -->
+                     reading, +9 s). -->
                 <span class="strip-label" id="predExpectedLabel">Expected (next reading, +9 s)</span>
-                <strong class="val-amber" id="predForecastLevel">44.8%</strong>
+                <strong class="val-amber" id="predForecastLevel">—</strong>
             </div>
             <div class="strip-metric-item">
                 <span class="strip-label">Change over horizon</span>
-                <strong class="val-cyan" id="predNetDelta">-0.6 pp</strong>
+                <strong class="val-cyan" id="predNetDelta">—</strong>
             </div>
             <div class="strip-metric-item">
                 <span class="strip-label">Forecast horizon</span>
@@ -707,8 +706,8 @@
         <div class="steps-6-grid">
             <div class="step-card">
                 <div class="step-head"><span>Reading +1</span><span>Drop</span></div>
-                <strong id="step1Val">44.8%</strong>
-                <span class="step-sub">⇘ -0.6 pp</span>
+                <strong id="step1Val">—</strong>
+                <span class="step-sub">next step · ~9 s</span>
             </div>
             <div class="step-card" style="display:none">
                 <div class="step-head"><span>Reading +2</span><span>Drop</span></div>
@@ -737,8 +736,8 @@
             </div>
             <div class="step-card is-target" style="display:none">
                 <div class="step-head"><span style="color: #fbbf24;">Reading +6</span><span style="color: #fbbf24;">Reserve</span></div>
-                <strong style="color: #fbbf24;" id="step6Val">44.5%</strong>
-                <span class="step-sub" style="color: #fbbf24;">last known · 08 Oct 2026</span>
+                <strong style="color: #fbbf24;" id="step6Val">—</strong>
+                <span class="step-sub" style="color: #fbbf24;">historical snapshot</span>
             </div>
         </div>
         <!-- Live contract: one step (~9 s); "Expected" above is
@@ -760,10 +759,9 @@
                 <div class="p-metric-card">
                     <!-- Same value as "Expected" above — the next-step
                          (Reading +1) forecast level under the live
-                         contract; JS relabels for the historical
-                         canonical snapshot. -->
+                         contract. -->
                     <span class="p-label" id="predPanelExpectedLabel">Expected level (next reading, +9 s, as above)</span>
-                    <strong id="predPanelLevel">44.8%</strong>
+                    <strong id="predPanelLevel">—</strong>
                     <small id="predPanelHorizon">Next-step baseline horizon (~9 s)</small>
                 </div>
                 <div class="p-metric-card">
@@ -796,31 +794,31 @@
                     <tr>
                         <td><strong>Water Level (%)</strong></td>
                         <td class="weight-pos">y(t), y(t−1)</td>
-                        <td id="weightValLevel">45.4%</td>
+                        <td id="weightValLevel">—</td>
                         <td>Forecast input (level history only)</td>
                     </tr>
                     <tr>
                         <td><strong>Water Temp (°C)</strong></td>
                         <td class="weight-pos">Context</td>
-                        <td id="weightValTemp">23.3°C</td>
+                        <td id="weightValTemp">—</td>
                         <td>Envelope/context only — not a forecast input</td>
                     </tr>
                     <tr>
                         <td><strong>TDS (ppm)</strong></td>
                         <td class="weight-pos">Envelope</td>
-                        <td id="weightValTds">519 ppm</td>
+                        <td id="weightValTds">—</td>
                         <td>Envelope check only — not a forecast input</td>
                     </tr>
                     <tr>
                         <td><strong>Turbidity (NTU)</strong></td>
                         <td class="weight-pos">Envelope</td>
-                        <td id="weightValTurb">6.30 NTU</td>
+                        <td id="weightValTurb">—</td>
                         <td>Envelope check only — not a forecast input</td>
                     </tr>
                     <tr>
                         <td><strong>Pump State (0/1)</strong></td>
                         <td class="weight-neg">Context</td>
-                        <td id="weightValPump">0 (Standby)</td>
+                        <td id="weightValPump">—</td>
                         <td>Context only — forecast never controls the pump</td>
                     </tr>
                 </tbody>
@@ -869,19 +867,19 @@
             <div class="vector-list">
                 <div class="vector-item">
                     <span>TDS Probe Input</span>
-                    <strong id="vectorTds">519 ppm</strong>
+                    <strong id="vectorTds">—</strong>
                 </div>
                 <div class="vector-item">
                     <span>Optical Turbidity</span>
-                    <strong id="vectorTurb">6.30 NTU</strong>
+                    <strong id="vectorTurb">—</strong>
                 </div>
                 <div class="vector-item">
                     <span>DS18B20 Temperature</span>
-                    <strong id="vectorTemp">23.3 °C</strong>
+                    <strong id="vectorTemp">—</strong>
                 </div>
                 <div class="vector-item">
                     <span>JSN-SR04T Head</span>
-                    <strong id="vectorLevel">45.4%</strong>
+                    <strong id="vectorLevel">—</strong>
                 </div>
             </div>
             <!-- Dec 3 fix 11: what each anomaly number counts, so the

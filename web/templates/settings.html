@@ -244,8 +244,19 @@
     @media (max-width: 480px) { .chart-container { height: 220px !important; } }
 
 
-    [data-theme="light"] .settings-pill[style*="rgb(248, 113, 113)"],
-    [data-theme="light"] .settings-card-head .settings-pill { }
+    [data-theme="light"] .settings-card-head .settings-pill {
+        color: #0369a1; background: rgba(14, 165, 233, 0.12);
+        border-color: rgba(2, 132, 199, 0.45);
+    }
+    .settings-sensor-chip {
+        font-size: 0.8rem; padding: 4px 8px; border-radius: 6px;
+        background: #082f49; color: #7dd3fc;
+        border: 1px solid rgba(125, 211, 252, 0.55);
+    }
+    [data-theme="light"] .settings-sensor-chip {
+        background: #e0f2fe; color: #075985;
+        border-color: #38bdf8;
+    }
     .settings-notice { display:none; margin-top:14px; padding:12px 14px; border-radius:12px;
         font-size:0.85rem; line-height:1.5; }
     .settings-notice.is-error { display:block; background:rgba(248,113,113,.10);
@@ -308,7 +319,7 @@
                             <small>Stops the pump when the tank is full. Envelope default: 85% (level envelope 20–85%).</small>
                         </div>
                         <div class="settings-ctrl-box">
-                            <input class="settings-num-input" id="overflowThreshold" aria-label="Tank-full limit, percent" inputmode="numeric" type="number" value="{{ settings.overflowThreshold or 85 }}" min="70" max="100">
+                            <input class="settings-num-input" id="overflowThreshold" aria-label="Tank-full limit, percent" inputmode="numeric" type="number" value="{{ settings.overflowThreshold or 85 }}" min="70" max="85">
                             <span class="unit">%</span>
                         </div>
                     </div>
@@ -366,7 +377,7 @@
                     <div class="settings-input-row">
                         <div>
                             <strong>Phone Notifications</strong>
-                            <small>FCM dispatch when a limit is crossed (handset delivery not demonstrated).</small>
+                            <small>Demonstrated FCM notifications to the mobile app when a limit is crossed.</small>
                         </div>
                         <div class="settings-ctrl-box">
                             <label class="toggle">
@@ -469,10 +480,10 @@
                     <div class="settings-input-row">
                         <div>
                             <strong>Sensor ID</strong>
-                            <small>ESP32 node identity.</small>
+                            <small>Last recorded reading 17 Dec 2026 · device currently switched off</small>
                         </div>
                         <div class="settings-ctrl-box">
-                            <code style="font-size: 0.8rem; padding: 4px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.8); color: #38bdf8;">ESP32-TK-01</code>
+                            <code class="settings-sensor-chip">ESP32-TK-01</code>
                         </div>
                     </div>
                     <div class="settings-input-row">
@@ -668,7 +679,7 @@
                 }
             } catch (err) {
                 console.error('Settings save network error:', err);
-                settingsNotice('Connection problem while saving — the backend may be waking from sleep. Please try again in a moment.', true);
+                settingsNotice('Connection problem while saving — the backend did not confirm the save. Please try again in a moment.', true);
                 finish();
             }
         });

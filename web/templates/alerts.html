@@ -505,7 +505,7 @@
             <h3>Alert feed</h3>
             <span id="alertCountBadge" style="font-size: 0.76rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">Loading alerts…</span>
         </div>
-        <p id="alertsStaleExplainer" class="portal-panel-sub" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;margin:0 0 10px;">If the Render backend is waking from sleep, last known alerts are shown first and labelled stale — the feed refreshes automatically, and nothing stale is presented as live. This web app is hosted on Azure.</p>
+        <p id="alertsStaleExplainer" class="portal-panel-sub" style="font-size:0.76rem;color:var(--text-secondary,#94a3b8);line-height:1.5;margin:0 0 10px;">Last known alerts are shown first, each labelled with its own reading date, while the backend refreshes — the feed updates automatically, and earlier alerts are not presented as current. This web app is hosted on Azure.</p>
         <div class="alerts-feed-list" id="alertFeed">
             <div style="text-align:center;padding:36px 16px;color:var(--text-secondary,#94a3b8);"><p style="margin:0 0 6px;font-size:1rem;font-weight:700;">Loading alerts…</p><small>Fetching the latest alert stream.</small></div>
         </div>
@@ -522,7 +522,7 @@
         <article class="alerts-channel-card">
             <small>Phone Notifications</small>
             <strong><span style="color: #94a3b8;">●</span> Configured</strong>
-            <span class="sub">FCM dispatch to the mobile app (handset delivery not demonstrated)</span>
+            <span class="sub">Demonstrated FCM notifications to the mobile app</span>
         </article>
         <article class="alerts-channel-card">
             <small>Smart Check System</small>
@@ -567,7 +567,7 @@
             <div class="threshold-box">
                 <label for="overflowThreshold">Tank-Full Limit</label>
                 <div class="threshold-input-wrap">
-                    <input type="number" id="overflowThreshold" value="{{ settings.overflowThreshold or 85 }}" min="60" max="100">
+                    <input type="number" id="overflowThreshold" value="{{ settings.overflowThreshold or 85 }}" min="60" max="85">
                     <span class="unit">%</span>
                 </div>
                 <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">Pump stops automatically at this level — envelope default 85% (level envelope 20–85%)</small>

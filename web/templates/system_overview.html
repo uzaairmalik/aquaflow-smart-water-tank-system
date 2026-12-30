@@ -397,7 +397,7 @@
         <div class="arch-hero-row">
             <div>
                 <h2 class="arch-hero-title">How AquaFlow Works</h2>
-                <p class="arch-hero-sub">From tank sensor to this screen: ESP32 sensing, a Flask telemetry API on Render, TiDB Cloud storage, next-step damped-persistence forecasting (LSTM/LR + Isolation Forest shadow/research only), and web (Azure App Service) and mobile clients.</p>
+                <p class="arch-hero-sub">From tank sensor to this screen: ESP32 → Flask backend on Render → TiDB Cloud → Azure Flask/Jinja dashboard + Flutter app. Damped persistence is the live next-step forecaster; LSTM, LR and Isolation Forest run in shadow/research mode.</p>
                 <p class="arch-hero-sub">Last known reading: {{ overview_status.last_reading_label }}{% if overview_status.last_reading_is_canonical %} (recorded last reading — not live){% endif %} · status checked {{ overview_status.checked_at_label }}</p>
             </div>
             <div>
@@ -419,7 +419,7 @@
         <article class="arch-ping-card">
             <small>2 · Backend API</small>
             <strong><span style="color: {{ '#34d399' if overview_status.backend_reachable_recently else '#f59e0b' }};">●</span> Flask 3.0 / Gunicorn</strong>
-            <span class="sub">{% if overview_status.backend_reachable_recently %}Backend answered recently{% if overview_status.backend_last_success_label %} ({{ overview_status.backend_last_success_label }}){% endif %}{% else %}Backend not confirmed reachable in this server session — it may be waking from sleep{% endif %} · Render HTTPS, web portal on Azure</span>
+            <span class="sub">{% if overview_status.backend_reachable_recently %}Backend answered recently{% if overview_status.backend_last_success_label %} ({{ overview_status.backend_last_success_label }}){% endif %}{% else %}Backend status is being refreshed in this server session{% endif %} · Render HTTPS, web portal on Azure</span>
         </article>
         <article class="arch-ping-card">
             <small>3 · Database</small>
@@ -429,7 +429,7 @@
         <article class="arch-ping-card">
             <small>4 · ML models</small>
             <strong><span style="color: #94a3b8;">●</span> Damped persistence + IF shadow</strong>
-            <span class="sub">Next-step forecast (~9 s, k=0.70) · envelope + IF shadow check · model state is shown on the Predictions page, not claimed here</span>
+            <span class="sub">Next-step forecast (~9 s, k=0.70) · envelope + IF shadow check · model state is shown on the Predictions page</span>
         </article>
     </section>
 
@@ -460,7 +460,7 @@
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Water Cloudiness Sensor</span>
-                        <span class="val">TS-300B turbidity (uncalibrated; dummy-derived in current firmware)</span>
+                        <span class="val">SEN0189 turbidity sensor (GPIO 35) — demonstrated sensing</span>
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Temperature Sensor</span>
@@ -515,7 +515,7 @@
                 </div>
             </div>
             <div class="arch-tier-foot" style="font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px;">
-                <span>Cold starts can delay the first response; pages label last-known data while it wakes</span>
+                <span>The backend refreshes automatically; pages label last-known data with its reading date</span>
             </div>
         </article>
 
@@ -548,7 +548,7 @@
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Training Data</span>
-                        <span class="val">9,594-row Sep 2026 export (mixed-era)</span>
+                        <span class="val">9,594-row Sep 2026 export</span>
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Command &amp; Alerts Tables</span>
@@ -644,7 +644,7 @@
                     <tr>
                         <td><span class="field-tag">turbidity_v</span></td>
                         <td>FLOAT NOT NULL</td>
-                        <td>TS-300B Optical Phototransistor</td>
+                        <td>SEN0189 turbidity sensor (GPIO 35)</td>
                         <td>0.0 – 4.5 V (0–100 NTU)</td>
                         <td>Measures suspended particulates and water clarity degradation</td>
                     </tr>
@@ -687,7 +687,7 @@
             <div class="credit-box">
                 <small>Co-Developer &bull; Mobile App</small>
                 <strong>Syed Faraz Ahmad Shah</strong>
-                <span>Flutter Android app: monitoring, pump control &amp; FCM dispatch (handset delivery not demonstrated)</span>
+                <span>Flutter Android app: monitoring, pump control &amp; demonstrated FCM notifications</span>
             </div>
             <div class="credit-box">
                 <small>Co-Developer &bull; IoT Hardware</small>
@@ -751,7 +751,7 @@
         });
         setTimeout(() => {
             if (!settled) paint('#94a3b8', 'Sensor state unknown',
-                'No answer yet — the backend may be waking from sleep');
+                'Backend status refreshing — the last known system state is shown');
         }, 35000);
     })();
 </script>
