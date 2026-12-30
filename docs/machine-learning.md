@@ -5,11 +5,14 @@ results: `ml/` (see `ml/README.md` for protocol and provenance).
 
 ## What runs live
 
-The deployed forecaster is **damped persistence**, an untrained
-baseline that blends the current level toward its long-run mean
-(skill +0.584 at the 1-step horizon, +0.211 at 7 steps, held-out
-sessions). Persistence and damped persistence are baselines, not
-deep learning.
+The backend serves forecasts from an **ONNX LSTM** model, falling
+back to Linear Regression when the LSTM artifacts are unavailable,
+and returning HTTP 503 when no model artifacts are present. There
+is no damped-persistence implementation in the backend code: damped
+persistence (skill +0.584 at the 1-step horizon, held-out sessions)
+is the strongest *offline benchmark* result and is reported as such,
+not as the live forecaster. Pump decisions never use ML; they use
+the 20-85% envelope and safety guards.
 
 ## What was evaluated offline
 
@@ -20,7 +23,9 @@ deep learning.
   against the persistence baseline. Absolute error is large, so
   these are research results, not a deployed forecaster.
 - A trained 2-layer hidden-64 LSTM was evaluated and was unstable
-  on this short, mixed-regime dataset; it is not deployed.
+  on this short, mixed-regime dataset. The ONNX LSTM served by the
+  backend is an earlier trained model; its held-out instability is
+  why forecasts are advisory only and never drive the pump.
 - Isolation Forest anomaly scoring (200 trees, contamination 0.05,
   scaler fitted on training sessions only) flagged **392 of 3,720**
   held-out rows (10.54%). Unsupervised with no labels: scores and

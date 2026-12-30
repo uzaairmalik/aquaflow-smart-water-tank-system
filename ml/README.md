@@ -15,7 +15,7 @@ as real readings.
 | --- | --- | ---: | ---: |
 | 30-minute forecast | HistGradientBoosting + jitter (5 seeds) | 16.19 | **+0.715** |
 | 60-minute forecast | Random Forest + jitter (5 seeds) | 15.38 | **+0.825** |
-| Next step (~9 s), live | Damped persistence (k = 0.70) | 0.22 | **+0.584** |
+| Next step (~9 s), offline benchmark | Damped persistence (k = 0.70) | 0.22 | **+0.584** |
 | Anomaly scoring | Isolation Forest | - | 392 / 3,720 flagged (10.54%) |
 
 The 30- and 60-minute headline values are from the recorded run of
@@ -39,9 +39,10 @@ is why both are kept and labelled rather than merged silently.
 ## What the results mean, honestly
 
 - **Persistence is a strong baseline.** Over one ~9-second step the level
-  barely moves, so damped persistence (following 70% of the recent trend)
-  is the forecaster that runs in the live system. It is an untrained
-  rule, not deep learning. Machine learning never controls the pump;
+  barely moves, so damped persistence (following 70% of the recent
+  trend) is the strongest offline benchmark. It is an untrained rule,
+  not deep learning, and it is not implemented in the backend: the
+  live endpoint serves ONNX LSTM with a Linear Regression fallback. Machine learning never controls the pump;
   pump decisions use 20-85% level thresholds and safety guards.
 - **The tree models win only at 30-60 minutes, with large error.** An
   RMSE around 15-16 level points is far too large for control decisions,
@@ -50,7 +51,7 @@ is why both are kept and labelled rather than merged silently.
   at 30 minutes and +/-41 points at 60 minutes.
 - **Linear regression failed** on the test sessions because the pump
   effect changed between data regimes.
-- **The LSTM was evaluated and not deployed.** A trained two-layer LSTM
+- **A retrained LSTM was unstable offline.** A trained two-layer LSTM
   (hidden size 64) was unstable across five seeds (skill -277.26 +/-
   205.34) on this small dataset.
 - **Domain-randomized pretraining helps but stays research.** Pretraining
@@ -126,5 +127,6 @@ The main blocker is calibrated real data: the domestic export is small,
 mixed-era and partly formula-derived, and the later real sensor readings
 were too faulty to train on. The honest next step is a longer run of
 clean, calibrated sensor data from one tank, after which the same
-pipeline can be rerun unchanged. Until then, damped persistence stays
-live and the horizon models stay research results.
+pipeline can be rerun unchanged. Until then, damped persistence
+remains the offline benchmark to beat and the horizon models stay
+research results.

@@ -1,110 +1,130 @@
-# AquaFlow Firmware (ESP32)
+# AquaFlow ESP32 Firmware
 
-ESP32 sketch for the AquaFlow smart water tank monitoring and pump
-control system (COMSATS University Islamabad, Abbottabad Campus, Final
-Year Project). Hardware and firmware owner: Usman Ali Khan.
+ESP32 sketch for the AquaFlow smart water tank: reads water level
+(ultrasonic), TDS, turbidity (real analog sensor) and temperature
+(DS18B20), posts telemetry to the Flask backend every 15 s, polls for
+dashboard pump commands every 15 s, actuates an active-LOW relay, and
+ACKs each executed command.
 
-`AquaFlow-ESP32.ino` reads the tank sensors, posts telemetry to the
-backend every 15 seconds, polls for dashboard pump commands every
-15 seconds, drives the pump relay, and reports a relay acknowledgement
-(ACK) back to the backend after executing a command. All credentials in
-the published copy are `REPLACE_ME` placeholders.
+```
+iot/
+├── AquaFlow-ESP32/
+│   ├── AquaFlow-ESP32.ino   # sketch (open this in Arduino IDE)
+│   ├── config.example.h     # template - copy to config.h
+│   └── config.h             # YOUR secrets (gitignored, not in repo)
+└── README.md
+```
 
-## Wiring
+## Wiring / pin map
 
-| Component | ESP32 pin | Notes |
-| --- | --- | --- |
-| Pump relay | GPIO 32 | Active-LOW: `LOW` = pump ON, `HIGH` = pump OFF |
-| Ultrasonic sensor (water level) | Trig GPIO 5, Echo GPIO 18 | Distance converted to level % using tank calibration constants |
-| TDS sensor | GPIO 34 (ADC) | Analog input, temperature-compensated |
-| Turbidity sensor | GPIO 35 (ADC) | Pin reserved; see Known limitations |
-| DS18B20 temperature sensor | GPIO 4 (OneWire) | Water temperature |
-| Green LED | GPIO 25 | Water quality indicator |
-| Red LED | GPIO 26 | Water quality indicator |
-| Buzzer | GPIO 27 | Alert indicator |
+| Function | ESP32 GPIO | Notes |
+|---|---|---|
+| TDS sensor (analog) | 34 | ADC1, 11 dB attenuation, input-only pin |
+| Turbidity sensor (analog) | 35 | ADC1, 11 dB attenuation, input-only pin |
+| DS18B20 temperature (OneWire) | 4 | Needs 4.7 kΩ pull-up to 3.3 V |
+| Ultrasonic TRIG | 5 | HC-SR04-style |
+| Ultrasonic ECHO | 18 | **Level-shift/divide ECHO to 3.3 V** if sensor is 5 V |
+| Relay (pump) | 32 | Active-LOW: `LOW` = pump ON, `HIGH` = pump OFF |
+| Green LED | 25 | Water-quality indicator |
+| Red LED | 26 | Water-quality indicator |
+| Buzzer | 27 | Sounds when TDS ≥ 500 ppm (local indicator only) |
 
-Tank calibration constants (`EMPTY_DISTANCE`, `FULL_DISTANCE`) are set
-for the demonstration tank and must be re-measured for any other tank.
+Power the pump/relay coil from a supply rated for it, with a common
+ground to the ESP32; do not power a pump from the ESP32 3.3 V rail.
+
+## Libraries / toolchain
+
+- Arduino IDE with the **ESP32 Arduino core** (board: your ESP32 dev board).
+- **ArduinoJson v7** (`JsonDocument` API; v6 will not compile as-is).
+- **OneWire** and **DallasTemperature**.
+- `WiFi`, `WiFiClientSecure`, `HTTPClient`, `Preferences` ship with the ESP32 core.
 
 ## Setup
 
-1. Install the Arduino IDE with the ESP32 board core.
-2. Install libraries: ArduinoJson, OneWire, DallasTemperature.
-3. In your **local** copy of `AquaFlow-ESP32.ino`, replace the three
-   placeholders with your own values. Never commit real values.
+1. Copy the config template and fill in your values:
+   `cp AquaFlow-ESP32/config.example.h AquaFlow-ESP32/config.h`
+   Set `WIFI_SSID`, `WIFI_PASSWORD`, and `DEVICE_KEY` (must match the
+   backend `DEVICE_API_KEY`). Backend URLs default to the deployed
+   Render backend; change them if you run your own.
+2. **Never commit `config.h`** — it is covered by `.gitignore`.
+3. Open `AquaFlow-ESP32/AquaFlow-ESP32.ino`, select board/port, upload.
+4. Open Serial Monitor at 115200 baud. The relay starts OFF; the device
+   connects to Wi-Fi, syncs UTC via NTP (needed to validate command age),
+   then begins telemetry + command polling.
 
-   ```cpp
-   const char* WIFI_SSID     = "REPLACE_ME";  // your Wi-Fi network name
-   const char* WIFI_PASSWORD = "REPLACE_ME";  // your Wi-Fi password
-   const char* DEVICE_KEY    = "REPLACE_ME";  // must match backend DEVICE_API_KEY
-   ```
+## Backend contract
 
-4. Replace `REPLACE_ME_BACKEND_HOST` in `SENSOR_URL` and `COMMAND_URL` with your backend host
-   deployment.
-5. Select your ESP32 board and port, then upload. Open the serial
-   monitor at 115200 baud to watch sensor posts, command polling, and
-   ACK results.
+| Direction | Endpoint | Notes |
+|---|---|---|
+| POST telemetry | `/api/sensor-data` | Header `X-Device-Key`. JSON: `device_id`, `level_pct` (0–100), `tds_raw` (0–2000 ppm), `turbidity_v` (**NTU despite the name**, 0–20), `temp_c` (−20–80), `pump` (exactly 0/1). Out-of-range fields reject the whole payload (HTTP 400). |
+| GET commands | `/api/commands` | Header `X-Device-Key`. Firmware acts only on the newest `status="accepted"` command, only if < 120 s old (backend also auto-expires at 2 min), and only once per command ID (persisted in NVS/Preferences across reboots). |
+| POST ACK | `/api/commands/<id>/ack` | Body `{"pump_status": 0\|1}` = actual relay state after actuation. 3 attempts; a lost ACK is re-sent on the next poll (backend ACK is idempotent). |
 
-## How it works
+## Safety behaviour
 
-- **Telemetry:** every 15 seconds the sketch posts JSON
-  (`level_pct`, `flow_hz`, `tds_raw`, `turbidity_v`, `temp_c`, `pump`)
-  to `POST /api/sensor-data` with the `X-Device-Key` header.
-- **Commands:** every 15 seconds it polls `GET /api/commands`, takes
-  the newest accepted command, and ignores commands older than
-  120 seconds or already executed (the last executed command ID is
-  stored in non-volatile preferences, so a reboot does not replay it).
-- **Relay acknowledgement (ACK):** after setting the relay, the sketch
-  calls `sendCommandAck()`, which posts to
-  `POST /api/commands/<id>/ack` with JSON body
-  `{"pump_status": 1}` for ON or `{"pump_status": 0}` for OFF, again
-  with the `X-Device-Key` header. It retries up to 3 times. The
-  backend records this as the command's `ack_status`, which is how the
-  web dashboard distinguishes "command dispatched" from "relay
-  confirmed".
-- **Fail-safe:** on an invalid command response, unknown command, or
-  unavailable clock, the sketch forces the pump OFF.
-- **Local automatic control:** the firmware also turns the pump ON at
-  or below 20% level and OFF at or above its local threshold (see
-  Known limitations), independent of dashboard commands.
+- Relay is OFF at boot, on Wi-Fi loss (with exponential reconnect
+  backoff, 1 s → 30 s cap), on NTP/time failure, and on any invalid
+  command response.
+- **Automatic control:** pump ON at level ≤ 20%, OFF at level ≥ 85%
+  (aligned with the backend operating envelope: level 20–85%,
+  temp ≤ 45 °C, TDS ≤ 450 ppm, turbidity < 5 NTU). 85% leaves less
+  overflow margin than the earlier 80% cutoff — an independent hardware
+  float switch is recommended.
+- **Invalid level:** if no valid ultrasonic echo is received, the pump
+  is forced OFF and telemetry is **not** posted (the backend has no
+  validity flag and defaults missing fields to 0, so sending anything
+  would fabricate a reading; a stale backend reading also blocks remote
+  pump-ON, which is the desired fail-safe). Same for a faulted
+  temperature sensor (DS18B20 −127 / 85 fault values are rejected).
+- **Manual OFF lock:** a dashboard OFF suppresses automatic re-start
+  until the level rises above 20%; automatic filling then resumes on
+  the next drop. A dashboard ON is re-checked locally at actuation
+  time and refused (pump OFF, ACK `pump_status=0`, recorded backend-side
+  as a relay mismatch) if the level is invalid or ≥ 85%.
+- TDS is saturated at 2000 ppm and turbidity at 20 NTU so an extreme
+  reading cannot make the backend reject the entire payload.
 
-## Safety
+## Calibration (edit constants in the sketch, then re-flash)
 
-- A person must be present at the hardware during any pump test.
-- Visually check the tank and confirm the relay wiring before testing.
-- The first command sent in any test session must be OFF. Never test
-  with ON first, and only switch ON when the pump can be stopped by
-  hand immediately.
+- **Level:** `EMPTY_DISTANCE` = 44.12 cm and `FULL_DISTANCE` = 21.20 cm
+  (sensor-to-water distance at empty/full for the prototype tank).
+  Measure both on your tank; level % is linear between them. Readings
+  are the mean of 10 echoes; echoes outside 20–450 cm are discarded.
+- **TDS:** 30-sample average, temperature-compensated
+  (2 %/°C around 25 °C), standard cubic polynomial × 0.5, `VREF` 3.3 V.
+  Verify against a reference solution/meter and adjust if needed.
+- **Turbidity:** 30-sample average on GPIO 35, piecewise-linear through
+  measured points 0.755 V → 0 NTU, 0.677 V → 3 NTU, 0.576 V → 10 NTU,
+  extrapolated (then saturated at 20 NTU) below 0.576 V. These points
+  are prototype-specific — re-measure with your sensor/water samples.
+- Local LED/buzzer thresholds (TDS 300/500 ppm, turbidity "SAFE" < 3 NTU)
+  are indicators only and differ slightly from the backend envelope
+  (450 ppm / 5 NTU); the backend envelope governs alerts/anomaly flags.
 
-## Honest status
+## Known limitations (honest status)
 
-- The ACK code in this sketch, and the matching backend and web
-  support, are implemented, but a real relay ACK from the physical
-  hardware has **not yet been demonstrated** end to end. Until the
-  updated sketch is flashed and an OFF-first test shows the backend
-  recording `ack_status` from the device, pump confirmation must be
-  described as dispatch-only, not relay-confirmed.
-- Pump switching itself was observed during earlier testing while no
-  ACK was being sent; that is not the same as a demonstrated ACK.
+- **Relay ACK is implemented but not yet demonstrated on hardware**
+  end-to-end (flash → dashboard command → relay → ACK → `relay_confirmed`
+  in the backend). Treat it as unproven until that test is logged.
+- **TLS:** `client.setInsecure()` disables certificate verification —
+  traffic is encrypted but server identity is not authenticated.
+  Replace with `setCACert()` for the backend CA for production use.
+- No flow sensor: no `flow_hz` is sent (backend ignores/removes flow).
+- Command timestamps are parsed as UTC; this assumes the backend DB
+  clock is UTC. A timezone mismatch would make commands look expired
+  or future-dated (firmware then refuses/keeps state — fail-safe, but
+  commands would not execute).
+- Single-device assumption (`device_id` fixed to `esp32_01`).
+- This sanitized copy was syntax-checked only (brace/paren balance,
+  secret scan); **no Arduino toolchain compile was performed** in the
+  audit environment. Compile in Arduino IDE before flashing.
 
-## Known limitations
+## Hardware test checklist (before claiming it works)
 
-- **Turbidity is a dummy value.** `readTurbidity()` returns a random
-  simulated value between 0.50 and 1.00 NTU; it does not read the
-  turbidity sensor on GPIO 35 and performs no optical calibration.
-  Turbidity figures from this firmware must not be presented as real
-  measurements.
-- **Auto-OFF threshold mismatch.** The firmware's local automatic
-  control switches the pump OFF at 80% level, while the backend, web
-  dashboard, and thesis use 85% (backend ON commands are rejected at
-  or above 85%). The firmware threshold still needs to be aligned.
-- **No manual-OFF mode lock.** A manual OFF can be overridden by the
-  local automatic control when the level is at or below 20%.
-- **Invalid level sent as 0.0%.** When the ultrasonic reading is
-  invalid, telemetry reports `level_pct` as 0.0 rather than omitting
-  the value, so the backend cannot distinguish "empty" from "no valid
-  reading" from that field alone.
-- **TLS without certificate verification.** The sketch uses
-  `client.setInsecure()` (3 call sites), so HTTPS connections do not
-  verify the server certificate. This should be replaced with proper
-  certificate validation before any production use.
+1. Compile + flash with a person present, pump outlet safe to run dry/overflow-safe.
+2. OFF-first: send dashboard OFF, confirm relay click/state, serial log, ACK 200, backend `status=acked` / `relay_confirmed`.
+3. ON at a mid level: same confirmations; then ON at ≥ 85% (backend should reject) and with ultrasonic disconnected (firmware must refuse + force OFF).
+4. Auto cycle: drain to ≤ 20% (pump ON), fill to ≥ 85% (pump OFF) with a float-switch/overflow safeguard in place.
+5. Faults: disconnect ultrasonic mid-fill (pump OFF, telemetry stops), disconnect DS18B20 (telemetry stops), kill Wi-Fi mid-fill (pump OFF, reconnect with backoff, no stale command executes).
+6. Reboot after a command: same command ID must not re-execute; ACK re-send only.
+7. Compare level/TDS/turbidity/temperature against manual measurements; record calibration error.

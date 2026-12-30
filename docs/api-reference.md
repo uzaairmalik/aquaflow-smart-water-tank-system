@@ -48,7 +48,7 @@ invalid level reading is sent as `level_pct: 0.0` (see
 | GET | `/api/readings/latest` | Most recent sensor reading |
 | GET | `/api/readings/history` | Historical readings for charts |
 | DELETE | `/api/readings/<reading_id>` | Delete one reading |
-| GET | `/api/predictions` | Water level forecast (damped persistence baseline) |
+| GET | `/api/predictions` | Water level forecast (ONNX LSTM, LR fallback, 503 without model artifacts) |
 | GET | `/api/labels` | Anomaly / label data used by the ML views |
 
 ## Pump commands

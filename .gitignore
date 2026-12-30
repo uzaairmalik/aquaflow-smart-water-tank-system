@@ -1,17 +1,148 @@
+# AquaFlow — root .gitignore
+#
+# Policy: secrets and machine-local state are never committed.
+# Release executables and model artifacts that the team deliberately
+# publishes ARE tracked — see the notes at the bottom. Do not add
+# blanket ignores for *.apk, *.onnx or *.pkl without a team decision,
+# or the submission package will silently lose its executables/models.
+
+# ---------------------------------------------------------------------------
+# Secrets and credentials
+# ---------------------------------------------------------------------------
 .env
-*.env
+.env.*
 !.env.example
-__pycache__/
-*.pyc
-.venv/
-venv/
-.ipynb_checkpoints/
-*.log
-.DS_Store
-settings.json
-*.key
-*.pem
+!**/.env.example
+*.env
+!*.env.example
+config.h
+secrets.h
+**/config.h
+**/secrets.h
+google-services.json
+**/google-services.json
+GoogleService-Info.plist
+**/GoogleService-Info.plist
 credentials*.json
 service-account*.json
+*firebase-adminsdk*.json
+*.key
+*.pem
+*.p12
+*.keystore
+*.jks
+# Note: *.pem above also matches a public CA bundle (e.g. a database
+# TLS CA file). Keep such files outside the repo and point DB_SSL_CA
+# at them, or force-add a verified-public CA file deliberately.
+
+# Local runtime state that may contain user data or tokens
 users.json
 revoked_tokens.json
+settings.json
+!settings.example.json
+!**/settings.example.json
+
+# ---------------------------------------------------------------------------
+# Python (backend/, web/, ml/)
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+# Local training checkpoints / scratch outputs. Published model
+# artifacts under backend/models/ and recorded results under
+# ml/outputs/ are tracked on purpose — do not ignore them here.
+*.ckpt
+lightning_logs/
+
+# ---------------------------------------------------------------------------
+# Node / web tooling (showcase or asset builds, if used locally)
+# ---------------------------------------------------------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-store/
+
+# ---------------------------------------------------------------------------
+# Flutter / Dart / Android / iOS (mobile/)
+# mobile/.gitignore also exists; these root rules are a safety net.
+# ---------------------------------------------------------------------------
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+mobile/build/
+**/android/local.properties
+**/android/.gradle/
+**/android/captures/
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+*.iml
+.idea/
+# Debug/profile APKs and app bundles from local builds are ignored,
+# but the curated release APKs in executables/ are tracked (below).
+mobile/build/**/*.apk
+mobile/build/**/*.aab
+
+# ---------------------------------------------------------------------------
+# ESP32 / Arduino / PlatformIO (iot/)
+# ---------------------------------------------------------------------------
+.pio/
+**/.pio/
+*.elf
+*.bin
+# A locally edited sketch containing real Wi-Fi/device credentials
+# must never be committed. Keep credentials in a local config.h /
+# secrets.h (ignored above) or in an untracked copy of the sketch.
+
+# ---------------------------------------------------------------------------
+# Editors, operating systems, logs, misc
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+*.swp
+*.swo
+*~
+*.log
+logs/
+tmp/
+temp/
+
+# ---------------------------------------------------------------------------
+# Deliberately tracked — do NOT ignore
+# ---------------------------------------------------------------------------
+# executables/*.apk          Release APKs are part of the FYP
+#                            submission package (with SHA256SUMS.txt).
+# backend/models/*.onnx      Published forecasting/anomaly artifacts
+# backend/models/*.pkl       the backend loads at runtime, once added.
+# ml/outputs/*               Recorded ML results/charts cited by docs.
+# docs/diagrams/*.png        Thesis/submission diagrams.
+# The negations below protect these paths if a broader rule is ever
+# added above; they do not force-add files that are already ignored
+# by a parent directory rule, so check `git status` after editing.
+!executables/*.apk
+!executables/SHA256SUMS.txt
+!backend/models/*.onnx
+!backend/models/*.onnx.data
+!backend/models/*.pkl
+!ml/outputs/**
+!docs/diagrams/*.png

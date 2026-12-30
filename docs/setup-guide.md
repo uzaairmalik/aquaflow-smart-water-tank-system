@@ -95,9 +95,10 @@ separately and is not a relay acknowledgement.
 
 The ML training pack (notebooks and scripts) is in the `ml` folder.
 Run the notebooks top to bottom (Run All) in Google Colab or a local
-Jupyter environment. The live system uses the damped persistence
-baseline; the trained LSTM was evaluated offline only and is not
-deployed. External and synthetic datasets in the pack are labelled as
+Jupyter environment. The backend serves ONNX LSTM forecasts with a
+Linear Regression fallback when model artifacts are present (see
+`backend/models/README.md`); damped persistence is an offline
+benchmark result, not live code. External and synthetic datasets in the pack are labelled as
 such and are not AquaFlow measurements. Never send simulated data to
 the live backend: it could switch a real pump on.
 

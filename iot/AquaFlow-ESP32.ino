@@ -1,3 +1,7 @@
+// AquaFlow ESP32 firmware (sanitized submission copy)
+// Secrets live in config.h (gitignored) - see config.example.h and ../README.md.
+// Safety: pump OFF at boot, on Wi-Fi loss, on invalid level, and at >= 85%.
+
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -9,20 +13,14 @@
 #include <stdlib.h>
 #include <math.h>
 
-// ================= WIFI / BACKEND =================
+// WIFI / BACKEND CONFIGURATION
+// Copy config.example.h to config.h (same folder) and fill in your
+// Wi-Fi credentials and device key there. config.h is gitignored and
+// must never be committed. It defines WIFI_SSID, WIFI_PASSWORD,
+// SENSOR_URL, COMMAND_URL and DEVICE_KEY.
+#include "config.h"
 
-const char* WIFI_SSID = "REPLACE_ME";
-const char* WIFI_PASSWORD = "REPLACE_ME";
-
-const char* SENSOR_URL =
-  "https://REPLACE_ME_BACKEND_HOST/api/sensor-data";
-
-const char* COMMAND_URL =
-  "https://REPLACE_ME_BACKEND_HOST/api/commands";
-
-const char* DEVICE_KEY = "REPLACE_ME";
-
-// ================= PIN CONFIGURATION =================
+//  PIN CONFIGURATION 
 
 #define TDS_PIN       34
 #define TURBIDITY_PIN 35
@@ -39,7 +37,7 @@ const char* DEVICE_KEY = "REPLACE_ME";
 #define PUMP_ON   LOW
 #define PUMP_OFF  HIGH
 
-// ================= WATER LEVEL CALIBRATION =================
+//  WATER LEVEL CALIBRATION 
 
 const float EMPTY_DISTANCE = 44.12;
 const float FULL_DISTANCE  = 21.20;
@@ -48,14 +46,14 @@ const float TANK_HEIGHT = EMPTY_DISTANCE - FULL_DISTANCE;
 const int NUM_DISTANCE_READINGS = 10;
 const unsigned long ECHO_TIMEOUT = 30000UL;
 
-// ================= TDS SETTINGS =================
+//  TDS SETTINGS 
 
 const float VREF = 3.3;
 const int SCOUNT = 30;
 int tdsBuffer[SCOUNT];
 int tdsBufferIndex = 0;
 
-// ================= TURBIDITY CALIBRATION =================
+//  TURBIDITY CALIBRATION 
 
 #define ADC_MAX 4095.0
 #define ADC_VOLTAGE 3.3
@@ -72,7 +70,7 @@ const float MUDDY_NTU = 10.0;
 float displayedTurbidity = 0.0;
 float temperature = 25.0;
 
-// ================= TIMING =================
+//  TIMING 
 
 const unsigned long SENSOR_INTERVAL = 15000UL;
 const unsigned long COMMAND_INTERVAL = 15000UL;
@@ -82,7 +80,7 @@ const unsigned long COMMAND_MAX_AGE = 120UL;
 unsigned long lastSensorSend = 0;
 unsigned long lastCommandCheck = 0;
 
-// ================= GLOBAL STATE =================
+//  GLOBAL STATE 
 
 OneWire oneWire(ONE_WIRE_BUS);
 DallasTemperature temperatureSensor(&oneWire);
@@ -93,6 +91,10 @@ bool pumpState = false;
 bool timeIsReady = false;
 
 uint64_t lastExecutedCommandId = 0;
+bool lastExecutedPumpState = false;  // persisted, for ACK re-send
+bool manualOffLock = false;          // manual OFF suppresses auto-ON until level > 20%
+bool temperatureValid = false;
+int wifiReconnectAttempts = 0;
 
 float currentTDS = 0.0;
 float currentTemperature = 25.0;
@@ -103,7 +105,7 @@ float currentDistance = -1.0;
 
 bool waterLevelValid = false;
 
-// ================= FUNCTION DECLARATIONS =================
+//  FUNCTION DECLARATIONS 
 
 void connectWiFi();
 void setupTime();
@@ -126,17 +128,15 @@ bool sendCommandAck(uint64_t commandId, bool state);
 void setPump(bool state);
 void forcePumpOff();
 
-// ================= SETUP =================
+//  SETUP 
 
 void setup() {
   Serial.begin(115200);
-  randomSeed(esp_random());
   delay(1000);
 
   Serial.println();
-  Serial.println("==================================");
-  Serial.println("      AQUAFLOW COMBINED ESP32");
-  Serial.println("==================================");
+
+  Serial.println("      AQUAFLOW      ");
 
   setenv("TZ", "UTC0", 1);
   tzset();
@@ -175,6 +175,7 @@ void setup() {
 
   preferences.begin("aquaflow", false);
   lastExecutedCommandId = preferences.getULong64("lastCmdID", 0);
+  lastExecutedPumpState = preferences.getBool("lastCmdPump", false);
 
   Serial.print("Last executed command ID: ");
   Serial.println((unsigned long long)lastExecutedCommandId);
@@ -188,7 +189,7 @@ void setup() {
   Serial.println("Setup complete. Relay starts OFF.");
 }
 
-// ================= MAIN LOOP =================
+//  MAIN LOOP 
 
 void loop() {
   if (WiFi.status() != WL_CONNECTED) {
@@ -207,8 +208,13 @@ void loop() {
   temperatureSensor.requestTemperatures();
   float tempRead = temperatureSensor.getTempCByIndex(0);
 
-  if (tempRead > -55.0 && tempRead < 125.0) {
+  // Backend accepts temp_c in [-20, 80]. Reject DS18B20 fault values
+  // (-127 disconnected, 85 power-on reset) instead of forwarding them.
+  if (tempRead >= -20.0 && tempRead < 80.0) {
     temperature = tempRead;
+    temperatureValid = true;
+  } else {
+    temperatureValid = false;  // last good value kept only for TDS compensation
   }
 
   currentTemperature = temperature;
@@ -239,11 +245,10 @@ void loop() {
   delay(250);
 }
 
-// ================= WI-FI =================
+//  WI-FI 
 
 void connectWiFi() {
-  Serial.print("Connecting to Wi-Fi: ");
-  Serial.println(WIFI_SSID);
+  Serial.println("Connecting to Wi-Fi...");
 
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
@@ -258,16 +263,26 @@ void connectWiFi() {
   Serial.println();
 
   if (WiFi.status() == WL_CONNECTED) {
+    wifiReconnectAttempts = 0;
     Serial.println("Wi-Fi connected.");
     Serial.print("IP address: ");
     Serial.println(WiFi.localIP());
   } else {
     Serial.println("Wi-Fi connection failed.");
     forcePumpOff();
+    // Exponential backoff (1s, 2s, 4s, ... capped at 30s) so a router
+    // outage does not spin the reconnect loop. Pump stays OFF throughout.
+    wifiReconnectAttempts++;
+    unsigned long backoffMs = 1000UL << min(wifiReconnectAttempts - 1, 5);
+    if (backoffMs > 30000UL) backoffMs = 30000UL;
+    Serial.print("Retrying Wi-Fi in ");
+    Serial.print(backoffMs / 1000);
+    Serial.println(" s.");
+    delay(backoffMs);
   }
 }
 
-// ================= TIME SYNCHRONIZATION =================
+//  TIME SYNCHRONIZATION 
 
 void setupTime() {
   Serial.println("Synchronizing UTC time...");
@@ -332,7 +347,7 @@ bool parseTimestamp(const char* timestamp, time_t &result) {
   return result != (time_t)-1;
 }
 
-// ================= SENSOR READINGS =================
+//  SENSOR READINGS 
 
 float readTDS() {
   tdsBuffer[tdsBufferIndex] = analogRead(TDS_PIN);
@@ -363,24 +378,68 @@ float readTDS() {
   if (!isfinite(tdsValue) || tdsValue < 0) {
     tdsValue = 0;
   }
+  // Backend validates tds_raw in [0, 2000]; the polynomial exceeds that
+  // near full-scale voltage, which would reject the entire payload.
+  if (tdsValue > 2000.0) {
+    tdsValue = 2000.0;
+  }
 
   return tdsValue;
 }
 
 float readTurbidity(float tdsValue) {
-  // Demo value only: keep turbidity fluctuating between 0.50 and 1.00.
-  // No turbidity sensor voltage, optical calibration, or TDS adjustment.
+  // Read the real turbidity sensor connected to TURBIDITY_PIN (GPIO 35).
   (void)tdsValue;
 
-  float simulatedNTU = random(50, 101) / 100.0;
+  const int NUM_TURBIDITY_SAMPLES = 30;
+  long adcTotal = 0;
 
-  currentTurbidityVoltage = 0.0;  // Not used in this demo mode.
+  for (int i = 0; i < NUM_TURBIDITY_SAMPLES; i++) {
+    adcTotal += analogRead(TURBIDITY_PIN);
+    delay(5);
+  }
 
-  Serial.print("Simulated turbidity: ");
-  Serial.print(simulatedNTU, 2);
-  Serial.println(" NTU");
+  float averageADC = adcTotal / (float)NUM_TURBIDITY_SAMPLES;
+  currentTurbidityVoltage = averageADC * ADC_VOLTAGE / ADC_MAX;
 
-  return simulatedNTU;
+  float turbidityNTU;
+
+  // Piecewise linear interpolation using the existing calibration points.
+  if (currentTurbidityVoltage >= CLEAN_VOLTAGE) {
+    turbidityNTU = CLEAN_NTU;
+  } else if (currentTurbidityVoltage >= CLOUDY_VOLTAGE) {
+    float ratio = (CLEAN_VOLTAGE - currentTurbidityVoltage) /
+                  (CLEAN_VOLTAGE - CLOUDY_VOLTAGE);
+    turbidityNTU = CLEAN_NTU + ratio * (CLOUDY_NTU - CLEAN_NTU);
+  } else if (currentTurbidityVoltage >= MUDDY_VOLTAGE) {
+    float ratio = (CLOUDY_VOLTAGE - currentTurbidityVoltage) /
+                  (CLOUDY_VOLTAGE - MUDDY_VOLTAGE);
+    turbidityNTU = CLOUDY_NTU + ratio * (MUDDY_NTU - CLOUDY_NTU);
+  } else {
+    // Extrapolate below the lowest calibration voltage.
+    float slope = (MUDDY_NTU - CLOUDY_NTU) /
+                  (CLOUDY_VOLTAGE - MUDDY_VOLTAGE);
+    turbidityNTU = MUDDY_NTU +
+                   (MUDDY_VOLTAGE - currentTurbidityVoltage) * slope;
+  }
+
+  if (!isfinite(turbidityNTU) || turbidityNTU < 0.0) {
+    turbidityNTU = 0.0;
+  }
+  // Backend validates turbidity_v (NTU, despite the name) in [0, 20];
+  // extrapolation below MUDDY_VOLTAGE can reach ~50 NTU and would reject
+  // the entire payload. Saturate at 20 (still far above the <5 envelope).
+  if (turbidityNTU > 20.0) {
+    turbidityNTU = 20.0;
+  }
+
+  Serial.print("Real turbidity sensor: ");
+  Serial.print(turbidityNTU, 2);
+  Serial.print(" NTU | Voltage: ");
+  Serial.print(currentTurbidityVoltage, 3);
+  Serial.println(" V");
+
+  return turbidityNTU;
 }
 
 float readDistance() {
@@ -479,30 +538,44 @@ void updateWaterQualityIndicators() {
   Serial.println(currentTurbidityNTU < 3.0 ? "SAFE" : "UNSAFE");
 }
 
-// ================= AUTOMATIC PUMP CONTROL =================
+//  AUTOMATIC PUMP CONTROL 
 
 void applyAutomaticPumpControl() {
   if (!waterLevelValid) {
-    Serial.println("AUTO: Invalid water-level reading; keeping current pump state.");
+    // Fail-safe: never keep filling on an invalid/stale level reading.
+    if (pumpState) {
+      Serial.println("AUTO: Invalid water-level reading. Turning pump OFF (fail-safe).");
+      forcePumpOff();
+    }
     return;
   }
 
+  // A manual OFF holds until the level rises above the auto-ON threshold;
+  // after that, normal automatic filling resumes on the next drop to <= 20%.
+  if (manualOffLock && currentWaterLevel > 20.0) {
+    manualOffLock = false;
+    Serial.println("AUTO: Manual-OFF lock released (level > 20%).");
+  }
+
   if (currentWaterLevel <= 20.0) {
-    if (!pumpState) {
+    if (!pumpState && !manualOffLock) {
       Serial.println("AUTO: Water level <= 20%. Turning pump ON.");
       setPump(true);
     }
-  } else if (currentWaterLevel >= 80.0) {
+  } else if (currentWaterLevel >= 85.0) {
+    // Aligned with the backend envelope / pump-ON rejection limit (85%).
+    // NOTE: this leaves less overflow margin than the previous 80% cutoff;
+    // a hardware float switch is still recommended as an independent cutoff.
     if (pumpState) {
-      Serial.println("AUTO: Water level >= 80%. Turning pump OFF.");
+      Serial.println("AUTO: Water level >= 85%. Turning pump OFF.");
       setPump(false);
     }
   } else {
-    Serial.println("AUTO: Water level between 20% and 80%. Maintaining pump state.");
+    Serial.println("AUTO: Water level between 20% and 85%. Maintaining pump state.");
   }
 }
 
-// ================= SEND REAL SENSOR DATA =================
+//  SEND SENSOR DATA 
 
 void sendSensorData() {
   Serial.println();
@@ -513,9 +586,17 @@ void sendSensorData() {
     return;
   }
 
+  if (!waterLevelValid || !temperatureValid) {
+    Serial.println("Sensor fault (invalid level or temperature); POST skipped "
+                   "rather than sending a fabricated value.");
+    return;
+  }
+
   WiFiClientSecure client;
-  // Temporary TLS diagnostic setting used in the existing sketches.
-  // This does not verify the server certificate.
+  // KNOWN LIMITATION: setInsecure() disables TLS certificate verification
+  // (traffic is encrypted but the server identity is not authenticated).
+  // Replace with client.setCACert(...) for the backend CA before relying
+  // on this beyond the prototype.
   client.setInsecure();
 
   HTTPClient http;
@@ -535,9 +616,10 @@ void sendSensorData() {
 
   JsonDocument doc;
 
-  doc["level_pct"] = waterLevelValid ? currentWaterLevel : 0.0;
-  doc["flow_hz"] = 0.0;
+  doc["device_id"] = "esp32_01";
+  doc["level_pct"] = currentWaterLevel;  // validity checked above
   doc["tds_raw"] = currentTDS;
+  // Field name is historical: backend treats turbidity_v as NTU (0-20).
   doc["turbidity_v"] = currentTurbidityNTU;
   doc["temp_c"] = currentTemperature;
   doc["pump"] = pumpState ? 1 : 0;
@@ -563,7 +645,7 @@ void sendSensorData() {
   http.end();
 }
 
-// ================= FETCH DASHBOARD COMMANDS =================
+//  FETCH DASHBOARD COMMANDS 
 
 void checkPumpCommands() {
   Serial.println();
@@ -580,7 +662,7 @@ void checkPumpCommands() {
   }
 
   WiFiClientSecure client;
-  client.setInsecure();
+  client.setInsecure();  // see TLS limitation note in sendSensorData()
 
   HTTPClient http;
   http.setUserAgent("AquaFlow-ESP32/1.0");
@@ -634,6 +716,10 @@ void checkPumpCommands() {
   bool foundCommand = false;
 
   for (JsonObject command : commands) {
+    const char* status = command["status"] | "";
+    if (strcmp(status, "accepted") != 0) {
+      continue;  // only a fresh accepted command may actuate the relay
+    }
     const char* timestamp = command["timestamp"];
     time_t commandTime;
 
@@ -696,13 +782,26 @@ void checkPumpCommands() {
   }
 
   if (commandId == lastExecutedCommandId) {
-    Serial.println("Command already executed.");
+    Serial.println("Command already executed; re-sending ACK.");
+    sendCommandAck(commandId, lastExecutedPumpState);
     return;
   }
 
   if (strcmp(commandValue, "ON") == 0) {
-    setPump(true);
+    // Local re-check at actuation time (level may have risen, or the
+    // sensor may have faulted, since the backend accepted the command).
+    // Executing OFF and ACKing pump_status=0 makes the backend record an
+    // honest relay_mismatch instead of a false confirmation.
+    if (!waterLevelValid || currentWaterLevel >= 85.0) {
+      Serial.println("ON command refused locally: invalid level or tank >= 85%.");
+      manualOffLock = true;
+      forcePumpOff();
+    } else {
+      manualOffLock = false;
+      setPump(true);
+    }
   } else if (strcmp(commandValue, "OFF") == 0) {
+    manualOffLock = true;  // auto-control must not immediately undo a manual OFF
     setPump(false);
   } else {
     Serial.println("Unknown command.");
@@ -711,14 +810,16 @@ void checkPumpCommands() {
   }
 
   lastExecutedCommandId = commandId;
+  lastExecutedPumpState = pumpState;
   preferences.putULong64("lastCmdID", lastExecutedCommandId);
+  preferences.putBool("lastCmdPump", lastExecutedPumpState);
 
   sendCommandAck(commandId, pumpState);
 
   Serial.println("Dashboard command executed and saved.");
 }
 
-// ================= COMMAND ACKNOWLEDGEMENT =================
+//  ACKNOWLEDGE DASHBOARD COMMAND 
 
 bool sendCommandAck(uint64_t commandId, bool state) {
   if (WiFi.status() != WL_CONNECTED) {
@@ -739,7 +840,7 @@ bool sendCommandAck(uint64_t commandId, bool state) {
 
   for (int attempt = 1; attempt <= 3; attempt++) {
     WiFiClientSecure client;
-    client.setInsecure();
+    client.setInsecure();  // see TLS limitation note in sendSensorData()
 
     HTTPClient http;
     http.setUserAgent("AquaFlow-ESP32/1.0");
@@ -785,7 +886,7 @@ bool sendCommandAck(uint64_t commandId, bool state) {
   return false;
 }
 
-// ================= RELAY CONTROL =================
+//  RELAY CONTROL 
 
 void setPump(bool state) {
   digitalWrite(RELAY_PIN, state ? PUMP_ON : PUMP_OFF);

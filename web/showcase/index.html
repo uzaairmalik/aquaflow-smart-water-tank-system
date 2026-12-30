@@ -29,10 +29,10 @@
        that exists in this repo. NOTE: export the SVG to og-preview.png
        for full LinkedIn/WhatsApp support — most scrapers prefer PNG. -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="http://localhost:5001/">
+  <meta property="og:url" content="./">
   <meta property="og:title" content="AquaFlow — Smart Water Tank Monitoring System">
   <meta property="og:description" content="IoT and machine-learning system for tank level forecasting, water quality telemetry, and anomaly alerts.">
-  <meta property="og:image" content="http://localhost:5001/showcase/og-preview.svg">
+  <meta property="og:image" content="og-preview.svg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:type" content="image/svg+xml">
@@ -41,7 +41,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="AquaFlow — Smart Water Tank Monitoring System">
   <meta name="twitter:description" content="IoT and machine-learning system for tank level forecasting, water quality telemetry, and anomaly alerts.">
-  <meta name="twitter:image" content="http://localhost:5001/showcase/og-preview.svg">
+  <meta name="twitter:image" content="og-preview.svg">
 
   <!-- Favicon: Water Drop SVG (static file; the old inline data URI was malformed) -->
   <link rel="icon" type="image/svg+xml" href="/showcase/favicon.svg">
@@ -1028,7 +1028,7 @@
           <div class="glass-card security-card">
             <div class="security-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg></div>
             <h3>Health Check Endpoint</h3>
-            <p><a href="http://localhost:5000/api/health" target="_blank" rel="noopener noreferrer"><code class="font-mono">GET /api/health</code></a> on the backend API (Render) returns diagnostic status on database connectivity and model readiness (after any free-tier wake-up).</p>
+            <p><code class="font-mono">GET /api/health</code> on the backend API returns diagnostic status on database connectivity and model readiness (after any free-tier wake-up).</p>
           </div>
 
           <div class="glass-card security-card">

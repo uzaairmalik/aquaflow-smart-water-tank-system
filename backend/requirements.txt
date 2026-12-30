@@ -1,8 +1,10 @@
-Flask
-flask-cors
-mysql-connector-python
-python-dotenv
-numpy
-scikit-learn
-firebase-admin
-gunicorn
+flask==3.0.3
+flask-cors==4.0.1
+mysql-connector-python==8.4.0
+numpy==2.2.6
+# pandas is intentionally not in the serving path (~40MB RSS); training uses ml/ requirements
+scikit-learn==1.6.1
+gunicorn==22.0.0
+python-dotenv==1.0.1
+firebase-admin==6.5.0
+onnxruntime==1.30.0

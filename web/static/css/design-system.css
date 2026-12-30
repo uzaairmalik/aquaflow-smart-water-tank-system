@@ -1,0 +1,1606 @@
+/* ==========================================================================
+   AquaFlow Design System — refinement layer
+   Loaded in templates/base.html AFTER main.css, animations-3d.css and
+   ui-polish.css (page templates' extra_css still follows, so page-specific
+   rules keep winning at equal specificity — this layer owns the shell and
+   the shared components, not individual pages).
+
+   Principles
+   - One token set: colour, spacing, type, radius, elevation, focus, motion.
+   - Calm over flashy: no 3D tilt on hover, no flashing badges, no pulsing
+     "live" decoration that is not tied to real data state.
+   - Honest state: live / stale / demo / offline colours are semantic and
+     are never used decoratively.
+   - AA contrast in both themes for text (4.5:1) and UI affordances (3:1).
+     Ratios quoted below were computed against the theme background/card.
+   - Existing class/ID names only. No JS hooks are renamed here.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Tokens
+   -------------------------------------------------------------------------- */
+:root {
+  /* Spacing scale (4px base). --space-* names already used across main.css
+     keep their values; the --ds-* scale is the canonical one going forward. */
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+  --ds-space-12: 48px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+
+  /* Type scale */
+  --ds-text-xs: 0.75rem;    /* 12px — floor for labels/badges */
+  --ds-text-sm: 0.8125rem;  /* 13px */
+  --ds-text-base: 0.9375rem;/* 15px UI body */
+  --ds-text-md: 1rem;
+  --ds-text-lg: 1.125rem;
+  --ds-text-xl: 1.375rem;
+  --ds-text-2xl: clamp(1.5rem, 2.4vw, 1.875rem); /* page H1 */
+  --ds-leading-tight: 1.25;
+  --ds-leading-body: 1.55;
+
+  /* Radius */
+  --ds-radius-sm: 8px;
+  --ds-radius-md: 12px;
+  --ds-radius-lg: 16px;
+  --ds-radius-pill: 999px;
+  --card-radius: 16px;
+  --button-radius: 10px;
+
+  /* Motion */
+  --ds-duration-fast: 140ms;
+  --ds-duration: 200ms;
+  --ds-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-fast: 160ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 240ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  --header-height: 72px;
+  --ds-content-max: 1536px;
+  --ds-touch: 44px;
+}
+
+/* Dark theme (default). Overrides the neon-leaning values main.css settles
+   on (#00F2FE accent, #64748B muted = 3.75:1 on cards) with calmer,
+   AA-passing equivalents in the same hue family. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-solid: #050B16;
+  --primary-dark: #0A1424;
+  --primary-mid: rgba(13, 27, 48, 0.72);
+  --primary-mid-solid: #0D1B30;
+  --bg-card: #0D1B30; /* referenced by alerts.js inline styles; was undefined */
+
+  --border-subtle: rgba(148, 184, 220, 0.16);
+  --border-subtle-glow: rgba(56, 189, 248, 0.38);
+  --ds-border-strong: rgba(148, 184, 220, 0.34);
+  --ds-surface: rgba(13, 27, 48, 0.72);
+  --ds-surface-raised: #10203A;
+  --ds-surface-muted: rgba(148, 184, 220, 0.07);
+  --ds-input-bg: rgba(4, 12, 24, 0.72);
+  --ds-header-bg: rgba(5, 11, 22, 0.86);
+
+  --text-primary: #EDF4FC;   /* 17.8:1 on bg */
+  --text-secondary: #A9BCD2; /* 10.1:1 on bg, 8.9:1 on card */
+  --text-muted: #8AA0B8;     /* 7.3:1 on bg, 6.4:1 on card (was 3.75:1) */
+
+  --accent-teal: #22D3EE;    /* 10.9:1 on bg */
+  --accent-teal-hover: #67E8F9;
+  --accent-teal-glow: rgba(34, 211, 238, 0.28);
+  --accent-indigo: #60A5FA;
+  --accent-indigo-glow: rgba(96, 165, 250, 0.22);
+  --accent-mint: #34D399;
+  --dash-cyan: #22D3EE;
+  --neutral: #8AA0B8;
+
+  --ds-accent-text: #22D3EE;
+  --ds-success-text: #34D399;
+  --ds-warning-text: #FBBF24;
+  --ds-danger-text: #FCA5A5;
+  --warning: #FBBF24;
+  --warning-glow: rgba(251, 191, 36, 0.16);
+  --danger: #F87171;
+  --danger-hover: #FCA5A5;
+  --danger-glow: rgba(248, 113, 113, 0.28);
+
+  --ds-focus: #22D3EE;
+  --ds-focus-ring: 0 0 0 3px rgba(34, 211, 238, 0.32);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px -14px rgba(0, 0, 0, 0.55);
+  --shadow-elevated: 0 2px 4px rgba(0, 0, 0, 0.3), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
+  --shadow-depth: 0 24px 56px -18px rgba(0, 0, 0, 0.7);
+  --ds-shadow-popover: 0 18px 44px -12px rgba(0, 0, 0, 0.65);
+}
+
+/* Light theme. main.css ends with --accent-teal #00BFD8 (2.2:1 as text on
+   white) and --warning #F4B400 (1.85:1); both are deepened here so accent
+   and status text pass AA without changing hue family. */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-solid: #F6F8FB;
+  --primary-dark: #FFFFFF;
+  --primary-mid: #FFFFFF;
+  --primary-mid-solid: #EEF3F8;
+  --bg-card: #FFFFFF;
+
+  --border-subtle: #DCE5EE;
+  --border-subtle-glow: rgba(3, 105, 161, 0.35);
+  --ds-border-strong: #B9C9D8;
+  --ds-surface: #FFFFFF;
+  --ds-surface-raised: #FFFFFF;
+  --ds-surface-muted: #F1F5F9;
+  --ds-input-bg: #FFFFFF;
+  --ds-header-bg: rgba(255, 255, 255, 0.9);
+
+  --text-primary: #0F172A;   /* 16.8:1 on bg */
+  --text-secondary: #334155; /* 9.7:1 on bg */
+  --text-muted: #52657A;     /* 5.6:1 on bg, 6.0:1 on white */
+
+  --accent-teal: #0E7490;    /* 5.36:1 on white, both as text and under white text */
+  --accent-teal-hover: #155E75;
+  --accent-teal-glow: rgba(14, 116, 144, 0.18);
+  --accent-indigo: #1D4ED8;  /* 6.3:1 on white */
+  --accent-indigo-glow: rgba(29, 78, 216, 0.14);
+  --accent-mint: #047857;
+  --dash-cyan: #0E7490;
+  --neutral: #52657A;
+
+  --ds-accent-text: #0369A1; /* 5.9:1 on white */
+  --ds-success-text: #065F46;
+  --ds-warning-text: #92400E;
+  --ds-danger-text: #B91C1C;
+  --warning: #B45309;        /* 5.0:1 on white (was #F4B400, 1.85:1) */
+  --warning-glow: rgba(180, 83, 9, 0.12);
+  --danger: #B91C1C;         /* 6.5:1 on white */
+  --danger-hover: #991B1B;
+  --danger-glow: rgba(185, 28, 28, 0.16);
+
+  --ds-focus: #0369A1;
+  --ds-focus-ring: 0 0 0 3px rgba(3, 105, 161, 0.25);
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px -16px rgba(15, 23, 42, 0.16);
+  --shadow-elevated: 0 2px 4px rgba(15, 23, 42, 0.06), 0 18px 40px -18px rgba(15, 23, 42, 0.22);
+  --shadow-depth: 0 24px 52px -20px rgba(15, 23, 42, 0.28);
+  --ds-shadow-popover: 0 18px 44px -14px rgba(15, 23, 42, 0.28);
+}
+
+/* --------------------------------------------------------------------------
+   2. Base: typography, focus, selection, scrollbars, utilities
+   -------------------------------------------------------------------------- */
+/* Border-box everywhere. main.css/style.css already set this for the
+   portal, but login/register load ONLY this file — without it their
+   width:100% inputs added padding on top (password: 76px right padding
+   for the Show toggle + 14px left = ~90px past the card's right edge). */
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-leading-body);
+  color: var(--text-primary);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  line-height: var(--ds-leading-tight);
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+h1 { font-size: var(--ds-text-2xl); font-weight: 700; }
+h2 { font-size: var(--ds-text-xl); font-weight: 700; }
+h3 { font-size: var(--ds-text-lg); font-weight: 650; }
+h4 { font-size: var(--ds-text-md); font-weight: 650; }
+
+/* Classed paragraphs are components (banners, notes, captions) and size
+   themselves; the 75ch measure is for bare prose only. The blanket rule
+   capped the Pump Control banner at half width (polish round, bug 6). */
+p:not([class]) { max-width: 75ch; }
+
+/* ui-polish.css forces `small { font-size: .82rem !important }`, which made
+   header sub-labels larger than the names above them. Restore a sane floor:
+   helper text is small but never below 12px. The !important here is the
+   minimum needed to counter that earlier !important. */
+small, .sub, .hint, .help-text {
+  font-size: var(--ds-text-sm) !important;
+  line-height: 1.5;
+}
+
+/* Keyboard focus must be visible on every interactive element, including
+   <summary> menus and [tabindex] widgets that earlier layers missed.
+   Mouse/touch focus stays ring-free via :focus-visible. */
+:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+a:focus-visible, button:focus-visible, summary:focus-visible,
+[tabindex]:focus-visible, .portal-pill:focus-visible,
+.header-icon-btn:focus-visible, .user-menu-trigger:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+/* Inputs get the ring as a shadow instead (see forms) — no double ring. */
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none;
+}
+
+::selection {
+  background: rgba(34, 211, 238, 0.32);
+  color: var(--text-primary);
+}
+[data-theme="light"] ::selection {
+  background: rgba(3, 105, 161, 0.22);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-border-strong) transparent;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--ds-border-strong);
+  border-radius: var(--ds-radius-pill);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); background-clip: content-box; }
+
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Skip link (first element in base.html): hidden until focus, then a
+   solid high-contrast pill above the fixed header. The old pill used the
+   raised-surface colour (nearly the header colour in dark theme) and
+   only appeared on :focus-visible, so it was easy to miss entirely. */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100001;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--ds-radius-pill);
+  background: #22D3EE; /* dark theme: #04101F text = 10.57:1 */
+  color: #04101F;
+  border: 2px solid #04101F;
+  box-shadow: 0 8px 24px rgba(2, 8, 20, 0.45);
+  font-weight: 700;
+  font-size: var(--ds-text-sm);
+  text-decoration: none;
+  transform: translateY(-300%);
+  transition: transform var(--ds-duration-fast) var(--ds-ease);
+}
+[data-theme="light"] .skip-link {
+  background: #0369A1; /* white text = 5.93:1 */
+  color: #FFFFFF;
+  border-color: #FFFFFF;
+}
+.skip-link:focus, .skip-link:focus-visible {
+  transform: none;
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+/* Numbers in readouts/tables/clocks must not jitter as values update. */
+.metric-value, .telemetry-value, .card-value, .forecast-value,
+td, th, #currentTime, .notification-badge, .portal-pill-badge {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   3. App shell layout
+   base.html now uses real landmarks: <header> / <main> / <footer> siblings
+   (they were nested inside <main>, which strips banner/contentinfo roles).
+   -------------------------------------------------------------------------- */
+.app-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.main-content {
+  flex: 1 0 auto;
+  width: 100%;
+  min-height: 0;
+}
+.page-content {
+  width: 100%;
+  padding: calc(var(--header-height) + var(--ds-space-6)) var(--ds-space-6) var(--ds-space-10);
+}
+/* The fixed header must never cover anchored/skip-link targets. */
+.page-content, .portal-header-banner, [id] { scroll-margin-top: calc(var(--header-height) + 16px); }
+
+/* Decorative background layers from base.html are removed in the template;
+   if any page re-adds them they stay behind content and non-interactive. */
+.particle-background, .aqua-droplet-field, .aqua-vapor-scene {
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   4. Header (components/header.html)
+   -------------------------------------------------------------------------- */
+.header {
+  height: var(--header-height);
+  padding: 0 var(--ds-space-6);
+  background: var(--ds-header-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: none;
+  transform: none;
+}
+.header-shell {
+  width: min(100%, var(--ds-content-max));
+  margin: 0 auto;
+  gap: var(--ds-space-4);
+}
+
+.topbar-brand {
+  gap: 10px;
+  border-radius: var(--ds-radius-md);
+  padding: 4px 6px 4px 2px;
+}
+.topbar-logo {
+  width: 40px; height: 40px;
+  border-radius: var(--ds-radius-md);
+  background: linear-gradient(145deg, #0369A1, #0F766E);
+  box-shadow: 0 6px 16px -6px rgba(3, 105, 161, 0.55);
+  color: #FFFFFF;
+}
+.topbar-logo svg { width: 22px; height: 22px; }
+.topbar-brand-copy strong {
+  font-family: var(--font-heading);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+.topbar-brand-copy strong i { color: var(--ds-accent-text); }
+/* Was .58rem (9.3px); floor is now 11px with tracking, still a sub-label. */
+.topbar-brand-copy small {
+  margin-top: 2px;
+  font-size: 0.6875rem !important;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+.header-icon-btn {
+  width: var(--ds-touch);
+  height: var(--ds-touch);
+  min-height: var(--ds-touch);
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--ds-surface-muted);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--ds-duration-fast) var(--ds-ease),
+              border-color var(--ds-duration-fast) var(--ds-ease),
+              background var(--ds-duration-fast) var(--ds-ease);
+}
+.header-icon-btn:hover {
+  color: var(--ds-accent-text);
+  border-color: var(--ds-border-strong);
+  background: var(--ds-surface-muted);
+  transform: none; /* was translateY(-1px) (+ rotate on theme toggle) */
+}
+.header-icon-btn:active { background: var(--border-subtle); }
+.header-icon-btn svg { width: 20px; height: 20px; }
+.theme-toggle-btn { width: var(--ds-touch); padding: 0; border-radius: var(--ds-radius-md); }
+.theme-toggle-btn:hover { transform: none; box-shadow: none; }
+
+/* Health dot: colour is state, set by app.js classes. Amber = checking is
+   the honest initial state; it is never green before a check returns. */
+.header-health-dot {
+  top: 5px; right: 5px;
+  width: 9px; height: 9px;
+  border: 2px solid var(--bg-solid);
+  background: #F59E0B;
+}
+.header-health-dot.is-online { background: #10B981; }
+.header-health-dot.is-offline { background: #EF4444; }
+.header-health-dot.is-checking { background: #F59E0B; }
+
+/* Bell badge: hidden at zero (base.html sets data-count), readable size. */
+.notification-badge {
+  top: -4px; right: -4px;
+  min-width: 19px; height: 19px;
+  padding: 0 5px;
+  border: 2px solid var(--bg-solid);
+  border-radius: var(--ds-radius-pill);
+  background: #DC2626; /* white text 4.83:1 */
+  color: #FFFFFF;
+  font-size: 0.6875rem;
+  font-weight: 750;
+  line-height: 1;
+}
+.notification-badge:empty,
+.notification-badge[data-count="0"] { display: none; }
+
+/* User menu trigger */
+.user-menu-trigger {
+  min-height: var(--ds-touch);
+  gap: 9px;
+  padding: 3px 10px 3px 3px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-pill);
+  transition: border-color var(--ds-duration-fast) var(--ds-ease),
+              background var(--ds-duration-fast) var(--ds-ease);
+}
+.user-menu-trigger:hover {
+  border-color: var(--border-subtle);
+  background: var(--ds-surface-muted);
+}
+.user-avatar {
+  width: 36px; height: 36px;
+  border: none;
+  background: linear-gradient(145deg, #0369A1, #0F766E);
+  box-shadow: none;
+  color: #FFFFFF;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.user-copy { max-width: 140px; }
+.user-copy strong {
+  font-size: var(--ds-text-sm);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.user-chevron { width: 15px; height: 15px; color: var(--text-muted); }
+
+/* Popovers (system status / user / mobile nav share .topbar-popover) */
+.topbar-popover {
+  top: calc(100% + 8px);
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-popover);
+  animation: ds-popover-in var(--ds-duration-fast) var(--ds-ease);
+}
+[data-theme="dark"] .topbar-popover { background: var(--ds-surface-raised); }
+@keyframes ds-popover-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.topbar-popover a {
+  min-height: var(--ds-touch);
+  padding: 0 12px;
+  border-radius: var(--ds-radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}
+.topbar-popover a:hover {
+  color: var(--text-primary);
+  background: var(--ds-surface-muted);
+}
+.topbar-popover a[aria-current="page"] {
+  color: var(--ds-accent-text);
+  background: var(--ds-surface-muted);
+}
+.user-popover .logout-link { color: var(--ds-danger-text); }
+.user-popover .logout-link:hover { color: var(--ds-danger-text); background: var(--danger-glow); }
+
+.popover-heading { padding: 8px 12px 10px; border-bottom: 1px solid var(--border-subtle); }
+.popover-heading strong { font-size: var(--ds-text-sm); color: var(--text-primary); }
+.popover-heading small {
+  margin-top: 2px;
+  font-size: var(--ds-text-xs) !important;
+  color: var(--text-muted);
+}
+.user-popover-head { padding: 8px 12px 12px; border-bottom: 1px solid var(--border-subtle); }
+.user-popover-head strong { font-size: var(--ds-text-sm); color: var(--text-primary); }
+.user-popover-head small {
+  margin-top: 2px;
+  font-size: var(--ds-text-xs) !important;
+  color: var(--text-muted);
+}
+
+/* System-status chips inside the popover. Default (no modifier) is the
+   online state app.js leaves behind; is-checking / is-offline override. */
+.status-popover { width: 264px; }
+.status-chip {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-muted);
+  color: var(--text-secondary);
+  font-size: var(--ds-text-xs);
+  font-weight: 650;
+}
+.status-chip i {
+  width: 8px; height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: none;
+  animation: none; /* state is read from colour + label, not pulsing */
+}
+.status-chip.is-checking { color: var(--text-secondary); }
+.status-chip.is-checking i { background: #F59E0B; box-shadow: none; }
+.status-chip.is-offline {
+  color: var(--ds-danger-text);
+  border-color: var(--danger-glow);
+  background: var(--danger-glow);
+}
+.status-chip.is-offline i { background: #EF4444; box-shadow: none; }
+.status-chip b { color: var(--text-primary); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sync-chip { color: var(--text-muted); }
+
+/* --------------------------------------------------------------------------
+   5. Portal banner + pill navigation (components/portal_nav.html)
+   The template's old inline <style> (nowrap + !important + scroll) is gone;
+   pills simply wrap — every destination stays visible at every width.
+   -------------------------------------------------------------------------- */
+.portal-header-banner { margin-bottom: var(--ds-space-6); }
+.portal-banner-main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3) var(--ds-space-5);
+  margin-bottom: var(--ds-space-4);
+}
+.portal-banner-brand h1.portal-title {
+  margin: 0;
+  font-size: var(--ds-text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+.portal-banner-brand p.portal-subtitle {
+  margin: 4px 0 0;
+  font-size: var(--ds-text-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+  max-width: none;
+}
+
+/* Data-mode pill. Text/dot colours are painted inline by base.html JS
+   (live green / stale amber / demo slate); the container tint follows the
+   data-state attribute that script now also sets, so stale/demo read as
+   clearly different states at a glance — never as "live". */
+.portal-sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--ds-surface);
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.portal-sync-status[data-state="live"] {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.10);
+}
+.portal-sync-status[data-state="stale"] {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+}
+.portal-sync-status[data-state="demo"],
+.portal-sync-status[data-state="checking"] {
+  border-style: dashed;
+  border-color: var(--ds-border-strong);
+  background: var(--ds-surface-muted);
+}
+/* Neutral until JS paints a real state — not green by default. */
+.portal-sync-dot {
+  width: 8px; height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--text-muted);
+  box-shadow: none;
+  animation: none;
+}
+
+.portal-nav-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--ds-surface);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-card);
+}
+[data-theme="light"] .portal-nav-pills {
+  background: #FFFFFF;
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+.portal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--ds-touch);
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: var(--ds-text-sm);
+  font-weight: 650;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  transition: color var(--ds-duration-fast) var(--ds-ease),
+              background var(--ds-duration-fast) var(--ds-ease),
+              border-color var(--ds-duration-fast) var(--ds-ease);
+}
+[data-theme="light"] .portal-pill { color: var(--text-secondary); }
+.portal-pill svg { width: 16px; height: 16px; flex: 0 0 auto; opacity: 0.8; }
+.portal-pill:hover {
+  color: var(--text-primary);
+  background: var(--ds-surface-muted);
+  border-color: transparent;
+  transform: none;
+}
+[data-theme="light"] .portal-pill:hover { color: var(--text-primary); background: var(--ds-surface-muted); }
+.portal-pill:active { background: var(--border-subtle); }
+/* Active: deep enough for white text at AA (7.6:1 → 5.9:1 across the
+   gradient; the old #0284C7→#0EA5E9 topped out at 2.77:1). */
+.portal-pill.active {
+  background: linear-gradient(135deg, #075985, #0369A1);
+  border-color: transparent;
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px -8px rgba(3, 105, 161, 0.7);
+}
+[data-theme="light"] .portal-pill.active {
+  background: linear-gradient(135deg, #075985, #0369A1);
+  color: #FFFFFF;
+}
+.portal-pill.active svg { opacity: 1; }
+.portal-pill-badge {
+  min-width: 19px;
+  padding: 1px 6px;
+  border-radius: var(--ds-radius-pill);
+  background: #DC2626;
+  color: #FFFFFF;
+  font-size: 0.6875rem;
+  font-weight: 750;
+  line-height: 1.35;
+  text-align: center;
+}
+.portal-pill.active .portal-pill-badge { background: #B91C1C; }
+.portal-pill-badge[data-count="0"] { display: none; }
+
+/* --------------------------------------------------------------------------
+   6. Footer (components/footer.html)
+   -------------------------------------------------------------------------- */
+.footer {
+  width: 100%;
+  margin-top: auto;
+  padding: var(--ds-space-5) var(--ds-space-6);
+  border-top: 1px solid var(--border-subtle);
+  background: transparent;
+  font-size: var(--ds-text-sm);
+  color: var(--text-muted);
+}
+.footer-shell {
+  width: min(100%, var(--ds-content-max));
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-6);
+}
+.footer-brand { color: var(--text-secondary); font-weight: 650; }
+.footer-text { flex: 1 1 320px; min-width: 0; line-height: 1.6; }
+.footer-team { color: var(--text-muted); }
+#currentTime {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--ds-text-xs);
+  color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   7. Cards
+   Calm elevation, no 3D tilt/rotate on hover. ui-polish.css set
+   content-visibility:auto with a guessed intrinsic size, which can make
+   the scrollbar jump while scrolling a demo — stability wins here.
+   -------------------------------------------------------------------------- */
+.card, .telemetry-card, .dash-card, .ctrl-card, .settings-card,
+.quality-card, .alert-card, .history-panel, .pred-card, .chart-card,
+.arch-card, .sensor-card, .control-card, .summary-card, .sensor-tile,
+.command-panel, .proof-card, .alerts-feed-card, .alerts-threshold-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--shadow-card);
+  content-visibility: visible;
+  transition: border-color var(--ds-duration) var(--ds-ease),
+              box-shadow var(--ds-duration) var(--ds-ease);
+}
+.card { transform: none; }
+.card::after { opacity: 0.35; }
+@media (hover: hover) and (pointer: fine) {
+  .card:hover, .telemetry-card:hover, .dash-card:hover, .ctrl-card:hover {
+    transform: none;
+    border-color: var(--ds-border-strong);
+    box-shadow: var(--shadow-elevated);
+  }
+}
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  margin-bottom: var(--ds-space-4);
+}
+.card-title {
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.card-value {
+  font-family: var(--font-heading);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  text-shadow: none;
+}
+.card-unit { font-size: var(--ds-text-base); color: var(--text-muted); font-weight: 500; }
+
+/* Eyebrow / section tags: accent text must pass AA at this size. */
+.card-eyebrow, .dash-card-eyebrow, .section-tag, .quality-page-tag,
+.history-page-tag, .ml-suite-tag, .arch-hero-tag, .eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ds-accent-text);
+}
+
+/* --------------------------------------------------------------------------
+   9. Buttons
+   -------------------------------------------------------------------------- */
+.btn, button.btn, a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--ds-touch);
+  padding: 10px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--button-radius);
+  font-family: var(--font-body);
+  font-size: var(--ds-text-base);
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transform: none;
+  transition: background var(--ds-duration-fast) var(--ds-ease),
+              border-color var(--ds-duration-fast) var(--ds-ease),
+              color var(--ds-duration-fast) var(--ds-ease),
+              box-shadow var(--ds-duration-fast) var(--ds-ease),
+              filter var(--ds-duration-fast) var(--ds-ease);
+}
+.btn svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.btn:active { transform: translateY(1px); }
+.btn:disabled, .btn[disabled], .btn[aria-disabled="true"],
+button:disabled, input[type="submit"]:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+  filter: none;
+  box-shadow: none;
+}
+
+/* Primary: dark theme keeps the bright aqua fill with near-black text
+   (10.5:1); light theme uses a deep blue fill with white text (5.9:1+).
+   The old single gradient put white/dark text on #0EA5E9–#3B82F6 at
+   2.8–3.7:1 depending on theme. */
+.btn-primary, a.btn-primary {
+  background: linear-gradient(135deg, #22D3EE, #38BDF8);
+  border-color: transparent;
+  color: #04202E;
+  box-shadow: 0 8px 20px -10px rgba(34, 211, 238, 0.65);
+}
+.btn-primary:hover { filter: brightness(1.06); transform: none; box-shadow: 0 10px 24px -10px rgba(34, 211, 238, 0.7); }
+[data-theme="light"] .btn-primary, [data-theme="light"] a.btn-primary {
+  background: linear-gradient(135deg, #0369A1, #1D4ED8);
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px -10px rgba(3, 105, 161, 0.6);
+}
+[data-theme="light"] .btn-primary:hover { filter: brightness(1.08); }
+
+.btn-secondary, a.btn-secondary {
+  background: var(--ds-surface);
+  border-color: var(--ds-border-strong);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+.btn-secondary:hover { background: var(--ds-surface-muted); border-color: var(--text-muted); }
+
+.btn-danger, .btn-emergency, a.btn-danger {
+  background: linear-gradient(135deg, #DC2626, #B91C1C);
+  border-color: transparent;
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px -10px rgba(220, 38, 38, 0.6);
+}
+.btn-danger:hover, .btn-emergency:hover { filter: brightness(1.08); transform: none; }
+
+.btn-outline, a.btn-outline {
+  background: transparent;
+  border: 1px solid var(--ds-accent-text);
+  color: var(--ds-accent-text);
+  box-shadow: none;
+}
+.btn-outline:hover { background: var(--ds-surface-muted); transform: none; box-shadow: none; }
+
+.btn-sm { min-height: var(--ds-touch); padding: 7px 13px; font-size: var(--ds-text-sm); border-radius: var(--ds-radius-sm); }
+.btn-del-alert {
+  min-height: var(--ds-touch);
+  padding: 7px 12px;
+  border-radius: var(--ds-radius-sm);
+  font-size: var(--ds-text-xs);
+}
+
+/* --------------------------------------------------------------------------
+   10. Badges, status pills, flash messages, notices
+   -------------------------------------------------------------------------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-pill);
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+.badge-success { background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.35); color: var(--ds-success-text); }
+.badge-warning { background: rgba(251, 191, 36, 0.14); border-color: rgba(251, 191, 36, 0.4); color: var(--ds-warning-text); }
+.badge-danger  { background: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.4); color: var(--ds-danger-text); }
+.badge-secondary, .badge-info {
+  background: var(--ds-surface-muted);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+[data-theme="light"] .badge-success { background: rgba(4, 120, 87, 0.10); border-color: rgba(4, 120, 87, 0.35); }
+[data-theme="light"] .badge-warning { background: rgba(180, 83, 9, 0.10); border-color: rgba(180, 83, 9, 0.35); }
+[data-theme="light"] .badge-danger  { background: rgba(185, 28, 28, 0.08); border-color: rgba(185, 28, 28, 0.35); }
+
+/* Flashed messages (rendered in base.html). Previously inline in base.html
+   with dark-theme colours only — in light theme they sat at 1.7–2.8:1. */
+.flash-messages {
+  display: grid;
+  gap: var(--ds-space-2);
+  width: min(100%, var(--ds-content-max));
+  margin: 0 auto var(--ds-space-5);
+}
+.flash-messages .flash {
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-left-width: 4px;
+  border-radius: var(--ds-radius-md);
+  font-size: var(--ds-text-base);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.flash-messages .flash-success { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.4); color: var(--ds-success-text); }
+.flash-messages .flash-info    { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.4); color: var(--ds-accent-text); }
+.flash-messages .flash-danger,
+.flash-messages .flash-error   { background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.45); color: var(--ds-danger-text); }
+.flash-messages .flash-warning { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.45); color: var(--ds-warning-text); }
+[data-theme="light"] .flash-messages .flash-success { background: rgba(4, 120, 87, 0.09); }
+[data-theme="light"] .flash-messages .flash-info    { background: rgba(3, 105, 161, 0.08); }
+[data-theme="light"] .flash-messages .flash-danger,
+[data-theme="light"] .flash-messages .flash-error   { background: rgba(185, 28, 28, 0.07); }
+[data-theme="light"] .flash-messages .flash-warning { background: rgba(180, 83, 9, 0.09); }
+
+/* alerts.js transient notice is inline-styled with dark-theme text colours;
+   in light theme give it a dark chip so both variants stay readable.
+   !important is required to beat the element's inline style. */
+[data-theme="light"] #alertDismissNotice {
+  background: #0F172A !important;
+  border-color: rgba(15, 23, 42, 0.6) !important;
+  box-shadow: var(--ds-shadow-popover);
+}
+
+/* Stale/offline notes (alerts.js .stale-alerts-note): dashed = not live. */
+.stale-alerts-note {
+  border: 1px dashed rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.10);
+  color: var(--ds-warning-text);
+  border-radius: var(--ds-radius-md);
+  padding: 10px 14px;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   11. Forms
+   -------------------------------------------------------------------------- */
+label {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-size: var(--ds-text-sm);
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+input[type="text"], input[type="number"], input[type="email"],
+input[type="password"], input[type="search"], input[type="tel"],
+input[type="url"], input[type="date"], input[type="time"],
+select, textarea,
+.settings-input, .settings-select, .filter-select {
+  min-height: var(--ds-touch);
+  padding: 10px 14px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--button-radius);
+  background: var(--ds-input-bg);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--ds-text-base);
+  line-height: 1.4;
+  transition: border-color var(--ds-duration-fast) var(--ds-ease),
+              box-shadow var(--ds-duration-fast) var(--ds-ease);
+}
+textarea { min-height: 96px; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+input:hover, select:hover, textarea:hover { border-color: var(--text-muted); }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--ds-focus);
+  box-shadow: var(--ds-focus-ring);
+  outline: none;
+}
+input.is-invalid, select.is-invalid, textarea.is-invalid,
+input[aria-invalid="true"], select[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-glow);
+}
+input:disabled, select:disabled, textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--ds-surface-muted);
+}
+input[type="checkbox"], input[type="radio"] {
+  width: 18px; height: 18px;
+  accent-color: var(--accent-teal);
+  cursor: pointer;
+  vertical-align: middle;
+}
+input[type="range"] { accent-color: var(--accent-teal); min-height: 32px; cursor: pointer; }
+.field-error, .form-error {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  color: var(--ds-danger-text);
+}
+
+/* --------------------------------------------------------------------------
+   12. Tables
+   -------------------------------------------------------------------------- */
+.table-container, .telemetry-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+  box-shadow: var(--shadow-card);
+  -webkit-overflow-scrolling: touch;
+}
+table, .data-table { border-collapse: collapse; width: 100%; }
+thead th, .data-table th {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--ds-border-strong);
+  background: var(--ds-surface-muted);
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+}
+tbody td, .data-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: var(--ds-text-base);
+  vertical-align: middle;
+}
+tbody tr { transition: background var(--ds-duration-fast) var(--ds-ease); }
+tbody tr:hover td { background: var(--ds-surface-muted); }
+tbody tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; }
+.telemetry-empty-row td, .empty-row td {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--ds-text-base);
+}
+
+/* --------------------------------------------------------------------------
+   13. Modals (critical alert + telemetry inspector)
+   The alert dialog is intentionally dark in both themes (it is an alarm
+   surface); its text colours below are chosen for that dark surface.
+   -------------------------------------------------------------------------- */
+.aqua-alert-modal-overlay, .telemetry-inspector-overlay {
+  padding: var(--ds-space-4);
+  background: rgba(2, 6, 14, 0.74);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.aqua-alert-dialog {
+  width: min(100%, 520px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: var(--ds-space-6);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #0F172A, #1E293B);
+  box-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.7), 0 0 0 4px rgba(239, 68, 68, 0.14);
+  animation: ds-modal-in var(--ds-duration) var(--ds-ease);
+}
+@keyframes ds-modal-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.alert-dialog-icon { animation: none; } /* was an infinite pulse */
+.alert-dialog-tag {
+  background: #B91C1C;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  color: #FFFFFF;
+  font-size: 0.6875rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  padding: 3px 9px;
+  border-radius: var(--ds-radius-pill);
+  animation: none; /* was flashing brightness — distracting, not clearer */
+}
+.alert-sound-badge {
+  font-size: 0.6875rem;
+  border-radius: var(--ds-radius-pill);
+  color: #7DD3FC;
+}
+.alert-dialog-heading h3 {
+  font-size: 1.25rem;
+  color: #FCA5A5; /* readable on the dark dialog in both themes */
+}
+.alert-dialog-heading small { color: #B6C2D2; font-size: var(--ds-text-xs); }
+.alert-dialog-body p { color: #E2E8F0; font-size: var(--ds-text-md); max-width: none; }
+.alert-dialog-close {
+  width: var(--ds-touch); height: var(--ds-touch);
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: var(--ds-radius-md);
+  color: #B6C2D2;
+  font-size: 1.375rem;
+}
+.alert-dialog-close:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.1); }
+.telemetry-pill {
+  border-radius: var(--ds-radius-sm);
+  padding: 8px 12px;
+  font-size: var(--ds-text-sm);
+  color: #B6C2D2;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+}
+.telemetry-pill strong { color: #7DD3FC; }
+.alert-dialog-actions { gap: var(--ds-space-3); flex-wrap: wrap; }
+.alert-dialog-actions .btn { min-height: var(--ds-touch); padding: 10px 20px; }
+.alert-dialog-actions .btn-primary {
+  background: linear-gradient(135deg, #DC2626, #B91C1C);
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px -10px rgba(220, 38, 38, 0.65);
+}
+.alert-dialog-actions .btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #F1F5F9;
+}
+.alert-dialog-actions .btn-secondary:hover { background: rgba(255, 255, 255, 0.16); }
+
+.telemetry-inspector-dialog {
+  width: min(100%, 520px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border-radius: 18px;
+  border: 1px solid var(--ds-border-strong);
+  box-shadow: var(--shadow-depth);
+  animation: ds-modal-in var(--ds-duration) var(--ds-ease);
+}
+.inspector-close-btn {
+  width: var(--ds-touch); height: var(--ds-touch);
+  display: grid;
+  place-items: center;
+  border-radius: var(--ds-radius-md);
+  color: var(--text-secondary);
+}
+.inspector-close-btn:hover { color: var(--ds-danger-text); background: var(--ds-surface-muted); }
+
+/* --------------------------------------------------------------------------
+   14. Loading / empty / error states
+   -------------------------------------------------------------------------- */
+.empty-state {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: var(--ds-space-10) var(--ds-space-6);
+  border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface-muted);
+  color: var(--text-muted);
+  text-align: center;
+  font-size: var(--ds-text-base);
+}
+.empty-state strong { color: var(--text-primary); font-size: var(--ds-text-md); }
+.empty-state .empty-icon { font-size: 2rem; opacity: 0.65; }
+
+.skeleton, .loading-shimmer {
+  border-radius: var(--ds-radius-sm);
+  background: linear-gradient(90deg,
+    var(--ds-surface-muted) 25%,
+    var(--border-subtle) 50%,
+    var(--ds-surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: ds-shimmer 1.5s linear infinite;
+  color: transparent;
+  user-select: none;
+}
+@keyframes ds-shimmer { to { background-position: -200% 0; } }
+
+.spinner, .spinner-3d {
+  border-radius: 50%;
+  border: 3px solid var(--border-subtle);
+  border-top-color: var(--ds-accent-text);
+  animation: ds-spin 0.8s linear infinite;
+}
+@keyframes ds-spin { to { transform: rotate(360deg); } }
+
+[aria-busy="true"] { cursor: progress; }
+
+/* --------------------------------------------------------------------------
+   15. Responsive shell (1024px laptop / 768px tablet / 390px phone)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  .page-content {
+    padding: calc(var(--header-height) + var(--ds-space-5)) var(--ds-space-5) var(--ds-space-8);
+  }
+  .header, .footer { padding-left: var(--ds-space-5); padding-right: var(--ds-space-5); }
+  /* All eight pills stay visible: they wrap to two rows instead of
+     scrolling sideways with no affordance. */
+  .portal-nav-pills { gap: 3px; }
+  .portal-pill { padding: 8px 12px; }
+}
+
+@media (max-width: 768px) {
+  :root { --header-height: 64px; }
+  .page-content {
+    padding: calc(var(--header-height) + var(--ds-space-4)) var(--ds-space-4) var(--ds-space-8);
+  }
+  .header, .footer { padding-left: var(--ds-space-4); padding-right: var(--ds-space-4); }
+  .portal-banner-main { align-items: flex-start; flex-direction: column; }
+  .portal-sync-status { max-width: 100%; }
+  .portal-sync-text { overflow-wrap: anywhere; }
+  /* Full-width buttons only where they are the primary action of a form;
+     ui-polish.css stretched every .btn, including modal/dialog actions. */
+  .btn, button.btn, a.btn { width: auto; }
+  .btn + .btn { margin-top: 0; }
+  form .btn[type="submit"], form button[type="submit"] { width: 100%; }
+  .alert-dialog-actions { flex-direction: column-reverse; align-items: stretch; }
+  .alert-dialog-actions .btn { width: 100%; }
+  thead th, .data-table th { padding: 10px 12px; }
+  tbody td, .data-table td { padding: 11px 12px; font-size: var(--ds-text-sm); }
+  .footer-shell { flex-direction: column; align-items: flex-start; }
+}
+
+@media (max-width: 480px) {
+  .header-shell { gap: var(--ds-space-2); }
+  .topbar-brand-copy small { display: none; }
+  .topbar-brand-copy strong { font-size: 1.0625rem; }
+  .topbar-logo { width: 36px; height: 36px; border-radius: 10px; }
+  .header-actions { gap: 6px; }
+  .header-icon-btn, .theme-toggle-btn {
+    width: var(--ds-touch); height: var(--ds-touch); min-height: var(--ds-touch);
+  }
+  .user-copy, .user-chevron { display: none; }
+  .user-menu-trigger { padding: 3px; }
+  .topbar-popover { min-width: min(250px, calc(100vw - 24px)); }
+  .portal-pill { min-height: var(--ds-touch); padding: 7px 11px; font-size: var(--ds-text-xs); gap: 6px; }
+  .portal-pill svg { width: 15px; height: 15px; }
+  .aqua-alert-dialog, .telemetry-inspector-dialog { padding: var(--ds-space-5); }
+  .alert-dialog-header { gap: var(--ds-space-3); }
+}
+
+/* 390px: brand name stays (it is the demo's identity); the system-status
+   button is already hidden below 620px by main.css, leaving theme, bell,
+   user and menu — four 42px targets that fit beside the brand. */
+@media (max-width: 390px) {
+  .page-content { padding-left: 14px; padding-right: 14px; }
+  .header, .footer { padding-left: 14px; padding-right: 14px; }
+  .portal-nav-pills { padding: 4px; border-radius: 12px; }
+}
+
+/* --------------------------------------------------------------------------
+   16. Motion preferences, forced colours, print
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* Decorative ambient layers and shimmer stop entirely. */
+  .particle-background, .aqua-droplet-field, .aqua-vapor-scene,
+  .live-dot, .portal-sync-dot, .topbar-live-dot { animation: none !important; }
+  .skeleton, .loading-shimmer { animation: none !important; background: var(--ds-surface-muted); }
+  .card:hover, .telemetry-card:hover, .btn:active { transform: none; }
+}
+
+@media (forced-colors: active) {
+  .portal-pill.active, .btn-primary, .badge, .notification-badge,
+  .portal-pill-badge { forced-color-adjust: none; }
+  :focus-visible { outline: 2px solid Highlight; }
+  .card, .portal-nav-pills, .topbar-popover { border: 1px solid CanvasText; }
+}
+
+@media print {
+  .header, .portal-nav-pills, .footer, .skip-link,
+  .particle-background, .aqua-droplet-field, .aqua-vapor-scene { display: none !important; }
+  .page-content { padding: 0; }
+  body { background: #FFFFFF; color: #000000; }
+}
+
+/* --------------------------------------------------------------------------
+   17. Auth pages (templates/login.html, templates/register.html)
+   These templates are standalone (no base.html) but link this file, so they
+   share the portal tokens instead of carrying two divergent inline copies.
+   No status/live indicators here: nothing has been checked before sign-in.
+   -------------------------------------------------------------------------- */
+.auth-body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg-solid);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+.auth-layout {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  min-height: 100dvh;
+}
+.auth-brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--ds-space-12);
+  overflow: hidden;
+  background: linear-gradient(150deg, #04101F 0%, #0A2138 58%, #0B2E42 100%);
+  color: #EDF4FC;
+}
+.auth-brand::after {
+  content: "";
+  position: absolute;
+  right: -160px; bottom: -200px;
+  width: 460px; height: 460px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.16), transparent 68%);
+  pointer-events: none;
+}
+[data-theme="light"] .auth-brand {
+  background: linear-gradient(150deg, #EFF6FF 0%, #DBEAFE 58%, #CCFBF1 100%);
+  color: #0F172A;
+}
+.auth-brand-content { position: relative; z-index: 1; max-width: 460px; }
+.auth-institution {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  border-radius: var(--ds-radius-pill);
+  background: rgba(34, 211, 238, 0.08);
+  color: #A5F3FC;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+[data-theme="light"] .auth-institution {
+  border-color: #B9C9D8;
+  background: rgba(255, 255, 255, 0.75);
+  color: #0369A1;
+}
+.auth-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: var(--ds-space-8) 0 var(--ds-space-4);
+}
+.auth-logo {
+  display: grid;
+  place-items: center;
+  width: 56px; height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #0369A1, #0F766E);
+  box-shadow: 0 12px 28px -10px rgba(3, 105, 161, 0.65);
+  color: #FFFFFF;
+}
+.auth-logo svg { width: 30px; height: 30px; }
+.auth-brand h1 {
+  margin: 0;
+  font-size: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: inherit;
+}
+.auth-brand h1 i { font-style: normal; color: #22D3EE; }
+[data-theme="light"] .auth-brand h1 i { color: #0369A1; }
+.auth-tagline {
+  margin: 0 0 var(--ds-space-8);
+  font-size: var(--ds-text-lg);
+  line-height: 1.5;
+  color: #B9CCDF;
+  max-width: 42ch;
+}
+[data-theme="light"] .auth-tagline { color: #334155; }
+
+.auth-features {
+  display: grid;
+  gap: var(--ds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-features li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.auth-feature-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px; height: 40px;
+  border-radius: var(--ds-radius-md);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  background: rgba(34, 211, 238, 0.08);
+  color: #67E8F9;
+}
+[data-theme="light"] .auth-feature-icon {
+  border-color: #B9C9D8;
+  background: rgba(255, 255, 255, 0.8);
+  color: #0369A1;
+}
+.auth-feature-icon svg { width: 20px; height: 20px; }
+.auth-feature-title { display: block; font-size: var(--ds-text-base); font-weight: 700; }
+.auth-feature-text { display: block; margin-top: 2px; font-size: var(--ds-text-sm); line-height: 1.5; color: #A9BCD2; }
+[data-theme="light"] .auth-feature-text { color: #475569; }
+
+.auth-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: var(--ds-space-10) var(--ds-space-8);
+}
+.auth-brand { min-width: 0; }
+.auth-card { width: 100%; max-width: 400px; min-width: 0; }
+.auth-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-bottom: var(--ds-space-5);
+  color: var(--ds-accent-text);
+  font-size: var(--ds-text-sm);
+  font-weight: 650;
+  text-decoration: none;
+  border-radius: var(--ds-radius-sm);
+}
+.auth-back-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.auth-card h2 {
+  margin: 0 0 6px;
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.auth-card .auth-subtitle {
+  margin: 0 0 var(--ds-space-6);
+  color: var(--text-secondary);
+  font-size: var(--ds-text-base);
+  line-height: 1.55;
+}
+.auth-form .form-group { margin-bottom: var(--ds-space-4); }
+.auth-form label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: var(--ds-text-sm);
+  font-weight: 650;
+  color: var(--text-secondary);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.auth-form input[type="text"], .auth-form input[type="email"],
+.auth-form input[type="password"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 12px 14px;
+  font-size: var(--ds-text-md);
+}
+.auth-form .password-field { position: relative; width: 100%; min-width: 0; }
+.auth-form .password-field input { padding-right: 76px; }
+.password-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-width: 60px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-accent-text);
+  font-family: inherit;
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+.password-toggle:hover { background: var(--ds-surface-muted); }
+.auth-submit {
+  width: 100%;
+  min-height: 50px;
+  margin-top: var(--ds-space-2);
+  padding: 13px 20px;
+  border: none;
+  border-radius: var(--button-radius);
+  background: linear-gradient(135deg, #0369A1, #1D4ED8);
+  color: #FFFFFF; /* 5.9:1+ across the gradient */
+  font-family: inherit;
+  font-size: var(--ds-text-md);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -12px rgba(3, 105, 161, 0.7);
+  transition: filter var(--ds-duration-fast) var(--ds-ease),
+              transform var(--ds-duration-fast) var(--ds-ease);
+}
+.auth-submit:hover { filter: brightness(1.1); }
+.auth-submit:active { transform: translateY(1px); }
+
+.auth-alerts { display: grid; gap: var(--ds-space-2); margin-bottom: var(--ds-space-5); }
+.auth-alert {
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-left-width: 4px;
+  border-radius: var(--ds-radius-md);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.auth-alert-success { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.4); color: var(--ds-success-text); }
+.auth-alert-info    { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.4); color: var(--ds-accent-text); }
+.auth-alert-danger,
+.auth-alert-error   { background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.45); color: var(--ds-danger-text); }
+.auth-alert-warning { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.45); color: var(--ds-warning-text); }
+
+.auth-switch {
+  margin-top: var(--ds-space-6);
+  padding-top: var(--ds-space-5);
+  border-top: 1px solid var(--border-subtle);
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--ds-text-sm);
+}
+.auth-switch a { color: var(--ds-accent-text); font-weight: 700; text-decoration: none; }
+.auth-switch a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 1024px) {
+  .auth-brand { padding: var(--ds-space-10) var(--ds-space-8); }
+  .auth-panel { padding: var(--ds-space-8) var(--ds-space-6); }
+}
+/* Phone/tablet portrait: compact brand header, form immediately below —
+   the old layout gave the hero 45vh and pushed the form below the fold. */
+@media (max-width: 900px) {
+  .auth-layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .auth-brand { padding: var(--ds-space-8) var(--ds-space-6) var(--ds-space-6); }
+  .auth-logo-row { margin: var(--ds-space-5) 0 var(--ds-space-3); }
+  .auth-logo { width: 46px; height: 46px; border-radius: 13px; }
+  .auth-logo svg { width: 25px; height: 25px; }
+  .auth-brand h1 { font-size: 1.75rem; }
+  .auth-tagline { margin-bottom: 0; font-size: var(--ds-text-md); }
+  .auth-features { display: none; }
+  .auth-panel { align-items: flex-start; padding: var(--ds-space-8) var(--ds-space-6) var(--ds-space-10); }
+}
+@media (max-width: 480px) {
+  .auth-brand { padding: var(--ds-space-6) var(--ds-space-5) var(--ds-space-5); }
+  .auth-panel { padding: var(--ds-space-6) var(--ds-space-5) var(--ds-space-8); }
+  .auth-card h2 { font-size: 1.4375rem; }
+}
+
+/* --------------------------------------------------------------------------
+   18. Shell perfection pass (2026-12-11)
+   -------------------------------------------------------------------------- */
+/* `hidden` must win over component display rules (alert modal overlay is
+   display:flex in main.css, which otherwise defeats the attribute). */
+[hidden] { display: none !important; }
+/* Alert modal open: background must not scroll behind the dialog. */
+body.modal-open { overflow: hidden; }
+/* Popovers never overflow the viewport on narrow screens. */
+.topbar-popover { max-width: calc(100vw - 24px); }
+.status-popover { width: min(264px, calc(100vw - 24px)); }
+/* Summary triggers are buttons in all but name: 44px + pointer. */
+.system-status-menu > summary, .user-menu > summary,
+.mobile-nav-menu > summary { cursor: pointer; min-height: var(--ds-touch); }
+.mobile-nav-popover a { min-height: var(--ds-touch); }
+/* Light-theme rescue for JS-painted inline colours. Browsers serialise
+   style.color hex as rgb(), so hex attribute selectors never matched;
+   cover both serialisations, with AA-passing replacements (the old
+   ui-polish rescues #059669/#0284C7 are 3.77:1 / 4.10:1 on white). */
+[data-theme="light"] [style*="#34d399"], [data-theme="light"] [style*="rgb(52, 211, 153)"] { color: #047857 !important; }
+[data-theme="light"] [style*="#38bdf8"], [data-theme="light"] [style*="rgb(56, 189, 248)"],
+[data-theme="light"] [style*="#22d3ee"], [data-theme="light"] [style*="rgb(34, 211, 238)"] { color: #0369A1 !important; }
+[data-theme="light"] [style*="#fbbf24"], [data-theme="light"] [style*="rgb(251, 191, 36)"] { color: #92400E !important; }
+[data-theme="light"] [style*="#f87171"], [data-theme="light"] [style*="rgb(248, 113, 113)"],
+[data-theme="light"] [style*="#fca5a5"], [data-theme="light"] [style*="rgb(252, 165, 165)"] { color: #B91C1C !important; }
+[data-theme="light"] [style*="#94a3b8"], [data-theme="light"] [style*="rgb(148, 163, 184)"] { color: #475569 !important; }
+/* Toast consistency: one calm surface for transient notices, both themes. */
+.toast, .aqua-toast, #alertDismissNotice {
+  border-radius: var(--ds-radius-md);
+  box-shadow: var(--ds-shadow-popover);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  line-height: 1.5;
+}
+/* Skeleton blocks announce nothing and take no pointer events. */
+.skeleton, .loading-shimmer { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .topbar-popover, .aqua-alert-dialog, .telemetry-inspector-dialog { animation: none !important; }
+}
