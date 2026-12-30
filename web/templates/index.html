@@ -70,7 +70,7 @@
                             <div class="hero-metrics">
                                 <div><strong>4</strong><span>Sensors + pump relay</span></div>
                                 <div><strong>1 + shadow</strong><span>Live damped persistence; LSTM/IF shadow</span></div>
-                                <div><strong>Cloud</strong><span>API + MySQL database</span></div>
+                                <div><strong>Cloud</strong><span>Flask API on Render + TiDB Cloud</span></div>
                             </div>
                         </div>
                     </div>
@@ -91,7 +91,7 @@
                                     <i></i>
                                     <span>Flask API</span>
                                     <i></i>
-                                    <span>MySQL</span>
+                                    <span>TiDB Cloud</span>
                                     <i></i>
                                     <span>ML Model</span>
                                     <i></i>
@@ -181,12 +181,12 @@
                 <div class="section-heading reveal">
                     <span class="eyebrow">How It Works</span>
                     <h2>End-to-End Smart Water Pipeline</h2>
-                    <p>ESP32 sensors → cloud API → MySQL → ML models → web dashboard and mobile app.</p>
+                    <p>ESP32 sensors → Flask API on Render → TiDB Cloud → damped-persistence forecast → Azure web dashboard and mobile app.</p>
                 </div>
                 <div class="architecture-flow reveal">
                     <div class="arch-card tilt-card"><span>01</span><strong>ESP32 Sensors</strong><small>JSN-SR04T level, TDS, turbidity, temperature</small></div>
                     <div class="arch-card tilt-card"><span>02</span><strong>Cloud Server</strong><small>Cloud ingestion server</small></div>
-                    <div class="arch-card tilt-card"><span>03</span><strong>MySQL Database</strong><small>Stored sensor history</small></div>
+                    <div class="arch-card tilt-card"><span>03</span><strong>TiDB Cloud Database</strong><small>MySQL-compatible stored sensor history</small></div>
                     <div class="arch-card tilt-card"><span>04</span><strong>ML Models</strong><small>Damped persistence live; LSTM/IF shadow</small></div>
                     <div class="arch-card tilt-card"><span>05</span><strong>Web Dashboard</strong><small>Monitoring UI</small></div>
                     <div class="arch-card tilt-card"><span>06</span><strong>Mobile App</strong><small>Remote control</small></div>

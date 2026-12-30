@@ -767,7 +767,7 @@
               </div>
             </div>
             <p class="tech-decision-why">
-              <strong>Why chosen:</strong> Deep learning sequence models (LSTM) require GPU compute and RAM exceeding the Render free tier; training on Colab exports the ONNX artifact the API serves.
+              <strong>Why chosen:</strong> Deep learning sequence models (LSTM) require GPU compute and RAM exceeding the Render free tier; Colab training and evaluation support the shadow/research LSTM, while the live forecast is next-step damped persistence (k=0.70).
             </p>
           </div>
         </div>
@@ -1083,7 +1083,7 @@
                 <span class="tl-check-icon tl-check-done" aria-hidden="true">✓</span>
                 <div class="tl-info">
                   <h4>Backend Flask API &amp; Gunicorn WSGI (Render)</h4>
-                  <p>Engineered 7 core backend API endpoints with in-memory model inference on Render; the web portal is hosted separately on Azure.</p>
+                  <p>Engineered 7 core backend API endpoints with next-step damped-persistence forecasting and shadow anomaly checks on Render; the web portal is hosted separately on Azure.</p>
                 </div>
               </div>
               <div class="tl-item">

@@ -232,8 +232,10 @@ def test_no_live_lstm_or_illustrative_claims_in_portal():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     banned = ['ML-powered predictions (LSTM', 'FastAPI',
               'illustrative demo', '6 steps · ~54s',
-              'Short-term LSTM forecast']
-    for sub in ('templates', 'static/js'):
+              'Short-term LSTM forecast',
+              'Expected level (step +6 of 6)',
+              'ONNX artifact the API serves']
+    for sub in ('templates', 'static/js', 'showcase'):
         for dirpath, _dirs, files in os.walk(os.path.join(root, sub)):
             for name in files:
                 text = open(os.path.join(dirpath, name),

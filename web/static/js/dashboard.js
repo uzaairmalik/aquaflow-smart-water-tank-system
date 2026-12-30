@@ -955,6 +955,11 @@ function paintCanonicalForecastSummary() {
     if (forecastSummaryFresh) return;
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     set('dashForecastValue', '44.5%');
+    set('dashForecastStepLabel', 'Expected level (historical step +6 of 6)');
+    set('dashForecastChangeNote', 'in 54 s (historical)');
+    set('dashForecastHorizonNote', 'historical snapshot');
+    set('dashForecastModel', 'Historical LSTM snapshot');
+    set('dashForecastModelNote', 'not the live method');
     set('dashForecastTrajectory', 'Historical Oct LSTM snapshot — 08 Oct 2026, not live · step +1: 44.8% → step +6: 44.5%');
     // Change over the horizon in percentage points: 44.5 − 45.4 =
     // −0.9 pp. (Extrapolating that 54 s change to −60.0%/h read as an
@@ -984,6 +989,16 @@ function updateForecastSummary(predData) {
     }
     forecastSummaryFresh = true;
     const expected = levels[levels.length - 1];
+    // Labels follow the returned horizon: the live contract is the
+    // next step (~9 s, damped persistence k=0.70); never leave the
+    // historical 6-step / 54 s wording on a live forecast.
+    set('dashForecastStepLabel', levels.length === 1
+        ? 'Expected level (next step, ~9 s)'
+        : `Expected level (step +${levels.length} of ${levels.length})`);
+    set('dashForecastChangeNote', `in ~${levels.length * 9} s`);
+    set('dashForecastHorizonNote', `≈${levels.length * 9} s ahead`);
+    set('dashForecastModel', 'Damped persistence');
+    set('dashForecastModelNote', 'k=0.70 · live');
     set('dashForecastValue', `${expected.toFixed(1)}%`);
     // Fix 5: the %/h slope and "Empty in ~X h" extrapolate a 54 s
     // horizon — on stale data that reads as a live drawdown prediction
