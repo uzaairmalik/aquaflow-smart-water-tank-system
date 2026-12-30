@@ -641,7 +641,7 @@
         <div>
             <span class="ml-suite-tag">Smart Predictions</span>
             <h2 class="ml-suite-title">Level forecast &amp; anomaly check</h2>
-            <p class="ml-suite-desc">LSTM forecast of the next 6 readings (~54 s), trained on 9,594-row Sep 2026 export, plus an Isolation Forest anomaly check on the last known reading (08 Oct 2026; sensor offline since).</p>
+            <p class="ml-suite-desc">Next-step damped-persistence forecast (~9 s, k=0.70), benchmarked on the 9,594-row Sep 2026 export, plus an Isolation Forest shadow anomaly check on the last known reading (08 Oct 2026; sensor offline since). The Oct LSTM rollout is shown only as a labelled historical snapshot when no live forecast is available.</p>
         </div>
     </section>
 
@@ -670,25 +670,25 @@
                 <strong id="predCurLevel">45.4%</strong>
             </div>
             <div class="strip-metric-item">
-                <!-- Dec 3 fix 10: "Expected" is the LAST forecast step
-                     (step +6 = 44.5%), not the first — step +1 is 44.8%
-                     on the same data. The label says so now. -->
-                <span class="strip-label">Expected (step +6, final)</span>
-                <strong class="val-amber" id="predForecastLevel">44.5%</strong>
+                <!-- Live contract: "Expected" is Reading +1 (next
+                     reading, +9 s). JS relabels it as the historical
+                     final step +6 only for the canonical snapshot. -->
+                <span class="strip-label" id="predExpectedLabel">Expected (next reading, +9 s)</span>
+                <strong class="val-amber" id="predForecastLevel">44.8%</strong>
             </div>
             <div class="strip-metric-item">
                 <span class="strip-label">Change over horizon</span>
-                <strong class="val-cyan" id="predNetDelta">-0.9 pp</strong>
+                <strong class="val-cyan" id="predNetDelta">-0.6 pp</strong>
             </div>
             <div class="strip-metric-item">
                 <span class="strip-label">Forecast horizon</span>
-                <strong id="predDropRate">6 steps · ~54s</strong>
+                <strong id="predDropRate">1 step · ~9s</strong>
             </div>
         </div>
 
         <!-- Chart Container -->
         <div class="chart-container" style="position: relative; height: 280px; width: 100%;">
-            <canvas id="predictionTrajectoryChart" role="img" aria-label="Chart of recorded water level with the six-step forecast"></canvas>
+            <canvas id="predictionTrajectoryChart" role="img" aria-label="Chart of recorded water level with the next-step forecast"></canvas>
         </div>
         <!-- Dec 3 fix 11: the 24h line is plotted exactly as recorded —
              it is NOT silently clean data. A flat 0% stretch (04:40–
@@ -697,32 +697,35 @@
              for hours with no pump activity is consistent with a sensor
              dropout, not a verified empty tank — but the backend does not
              flag dropouts, so this chart cannot tell the two apart. -->
+        <p id="predLevelMismatchNote" role="status" hidden style="font-size:0.8rem;color:#fbbf24;margin:10px 0 0;line-height:1.5;"></p>
         <p class="chart-data-note" id="predChartNote" style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 10px 0 0 0; line-height: 1.5;">Plotted exactly as recorded, including 0% stretches (e.g. 04:40–06:41 AM) and the ~59% spike before the drop to ~42.5%. A long flat 0% looks like a sensor dropout, not a verified empty tank — the backend does not flag dropouts, so the chart cannot distinguish them.</p>
 
-        <!-- 6 Step Cards: each step is the next sensor reading -->
-        <h4 class="portal-section-title" style="margin:16px 0 8px;font-size:0.9rem;">Forecast steps</h4>
+        <!-- Step cards: live contract returns only Reading +1; cards
+             +2…+6 stay hidden unless a legacy/historical payload
+             returns them (JS toggles display per returned horizon). -->
+        <h4 class="portal-section-title" style="margin:16px 0 8px;font-size:0.9rem;">Next-step forecast</h4>
         <div class="steps-6-grid">
             <div class="step-card">
                 <div class="step-head"><span>Reading +1</span><span>Drop</span></div>
                 <strong id="step1Val">44.8%</strong>
                 <span class="step-sub">⇘ -0.6 pp</span>
             </div>
-            <div class="step-card">
+            <div class="step-card" style="display:none">
                 <div class="step-head"><span>Reading +2</span><span>Drop</span></div>
                 <strong id="step2Val">—</strong>
                 <span class="step-sub">—</span>
             </div>
-            <div class="step-card">
+            <div class="step-card" style="display:none">
                 <div class="step-head"><span>Reading +3</span><span>Drop</span></div>
                 <strong id="step3Val">—</strong>
                 <span class="step-sub">—</span>
             </div>
-            <div class="step-card">
+            <div class="step-card" style="display:none">
                 <div class="step-head"><span>Reading +4</span><span>Drop</span></div>
                 <strong id="step4Val">—</strong>
                 <span class="step-sub">—</span>
             </div>
-            <div class="step-card">
+            <div class="step-card" style="display:none">
                 <div class="step-head"><span>Reading +5</span><span>Drop</span></div>
                 <strong id="step5Val">—</strong>
                 <span class="step-sub">—</span>
@@ -732,50 +735,52 @@
                 <strong>Not stored</strong>
                 <span class="step-sub">Only +1 and +6 are stored in the web app — not interpolated</span>
             </div>
-            <div class="step-card is-target">
+            <div class="step-card is-target" style="display:none">
                 <div class="step-head"><span style="color: #fbbf24;">Reading +6</span><span style="color: #fbbf24;">Reserve</span></div>
                 <strong style="color: #fbbf24;" id="step6Val">44.5%</strong>
                 <span class="step-sub" style="color: #fbbf24;">last known · 08 Oct 2026</span>
             </div>
         </div>
-        <!-- Dec 3 fix 10: steps are ~9 s apart; "Expected" above is the
-             Reading +6 value (the last forecast step). Reading +1 is the
-             first forecast step, so it legitimately differs from Expected. -->
-        <p class="steps-note" id="predStepsNote" style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 10px 0 0 0; line-height: 1.5;">All six steps are computed by the backend forecast and shown exactly as returned — none is interpolated. (Only the offline last-known snapshot stores just +1 and +6; +2…+5 are not stored there.) “Expected” above is Reading +6, the final step.</p>
+        <!-- Live contract: one step (~9 s); "Expected" above is
+             Reading +1. Only the offline historical snapshot stores
+             just +1 and +6, and JS labels that case explicitly. -->
+        <p class="steps-note" id="predStepsNote" style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 10px 0 0 0; line-height: 1.5;">Next-step baseline forecast (damped persistence, k=0.70, ~9 s), shown exactly as returned — not interpolated. “Expected” above is Reading +1. Longer-horizon models are research-only and are not shown as live.</p>
     </section>
 
     <!-- Two-Column Deep-Dive Section -->
     <div class="ml-deep-grid">
-        <!-- Left: Smart Level Forecast (LSTM) -->
+        <!-- Left: Smart Level Forecast (damped persistence) -->
         <section class="ml-panel">
             <div class="ml-panel-head">
-                <h3 id="panelModelTitle">Smart Level Forecast</h3>
-                <span class="badge-formula" id="panelR2Badge">Training-file R² 0.9982 — not held-out accuracy</span>
+                <h3 id="panelModelTitle">Smart Level Forecast (damped persistence)</h3>
+                <span class="badge-formula" id="panelR2Badge">RMSE = 0.217 pts</span>
             </div>
 
             <div class="panel-metrics-row">
                 <div class="p-metric-card">
-                    <!-- Dec 3 fix 10: same value as "Expected" above — the
-                         step +6 (final) forecast level. -->
-                    <span class="p-label">Expected level (step +6, as above)</span>
-                    <strong id="predPanelLevel">44.5%</strong>
-                    <small>Final of 6 steps, ~54 s horizon</small>
+                    <!-- Same value as "Expected" above — the next-step
+                         (Reading +1) forecast level under the live
+                         contract; JS relabels for the historical
+                         canonical snapshot. -->
+                    <span class="p-label" id="predPanelExpectedLabel">Expected level (next reading, +9 s, as above)</span>
+                    <strong id="predPanelLevel">44.8%</strong>
+                    <small id="predPanelHorizon">Next-step baseline horizon (~9 s)</small>
                 </div>
                 <div class="p-metric-card">
-                    <span class="p-label">Error check (MAE)</span>
+                    <span class="p-label">Skill vs persistence</span>
                     <strong id="panelMaeVal" style="visibility:hidden"></strong>
-                    <small>Sep 2026 export (9,594 rows, mixed-era)</small>
+                    <small>Held-out next-step, Sep 2026 export (sessions 4–6)</small>
                 </div>
             </div>
-            <p class="academic-disclaimer" id="panelMetricsNote">Last known · 08 Oct 2026 forecast. R² is a training-file score (9,594 readings, Sep 2026 export) — not a fresh multi-seed evaluation. MAE and steps +2…+5 are not stored in the web app, so they are not shown.</p>
+            <p class="academic-disclaimer" id="panelMetricsNote">Held-out next-step scores (Sep 2026 export, sessions 4–6): RMSE 0.217 pts, skill vs persistence +0.584. MAE/R² are not reported for the deployed damped-persistence forecast.</p>
 
             <div class="formula-box">
                 <div class="formula-title">
                     <span>How the Smart Model Works</span>
-                    <span>Smart learner (LSTM)</span>
+                    <span>Damped persistence (k=0.70)</span>
                 </div>
-                <code class="formula-code">h(t) = LSTM([level, temp, tds, turb, pump]t, h(t-1));  y_pred = W2*ReLU(W1*h(t))</code>
-                <p class="formula-desc">10-reading lookback window capturing household drawdown and pump refill dynamics.</p>
+                <code class="formula-code">y(t+1) = y(t) + 0.70 × (y(t) − y(t−1))</code>
+                <p class="formula-desc">Persistence beat LR/LSTM on domestic data at the next-step horizon; LSTM/LR are shadow/research only and are never shown as the live forecast.</p>
             </div>
 
             <table class="weights-table">
@@ -790,43 +795,43 @@
                 <tbody>
                     <tr>
                         <td><strong>Water Level (%)</strong></td>
-                        <td class="weight-pos">Channel 0</td>
+                        <td class="weight-pos">y(t), y(t−1)</td>
                         <td id="weightValLevel">45.4%</td>
-                        <td>Past readings</td>
+                        <td>Forecast input (level history only)</td>
                     </tr>
                     <tr>
                         <td><strong>Water Temp (°C)</strong></td>
-                        <td class="weight-pos">Channel 1</td>
+                        <td class="weight-pos">Context</td>
                         <td id="weightValTemp">23.3°C</td>
-                        <td>How heat affects usage</td>
+                        <td>Envelope/context only — not a forecast input</td>
                     </tr>
                     <tr>
                         <td><strong>TDS (ppm)</strong></td>
-                        <td class="weight-pos">Channel 2</td>
+                        <td class="weight-pos">Envelope</td>
                         <td id="weightValTds">519 ppm</td>
-                        <td>Quality Factor</td>
+                        <td>Envelope check only — not a forecast input</td>
                     </tr>
                     <tr>
                         <td><strong>Turbidity (NTU)</strong></td>
-                        <td class="weight-pos">Channel 3</td>
+                        <td class="weight-pos">Envelope</td>
                         <td id="weightValTurb">6.30 NTU</td>
-                        <td>Sensor Feed</td>
+                        <td>Envelope check only — not a forecast input</td>
                     </tr>
                     <tr>
                         <td><strong>Pump State (0/1)</strong></td>
-                        <td class="weight-neg">Channel 4</td>
+                        <td class="weight-neg">Context</td>
                         <td id="weightValPump">0 (Standby)</td>
-                        <td>Active Influx</td>
+                        <td>Context only — forecast never controls the pump</td>
                     </tr>
                 </tbody>
             </table>
-            <p class="academic-disclaimer">Held-out evaluation is reported in the ML pack; the deployed forecast is research-only and never controls the pump.</p>
+            <p class="academic-disclaimer">Held-out evaluation is reported in the ML pack; the deployed next-step baseline never controls the pump, and longer-horizon LSTM/LR models are shadow/research only.</p>
         </section>
 
         <!-- Right: Isolation Forest Anomaly Detection -->
         <section class="ml-panel">
             <div class="ml-panel-head">
-                <h3>Isolation Forest Anomaly Detection</h3>
+                <h3>Isolation Forest Anomaly Detection (shadow)</h3>
                 <span class="iforest-badge-status" id="iforestStatusBadge">—</span>
             </div>
 
@@ -889,32 +894,33 @@
         </section>
     </div>
 
-    <!-- FYP-2 Deployed Architecture: Google Colab LSTM Pipeline -->
+    <!-- Deployed architecture: damped-persistence next-step forecast;
+         LSTM/LR benchmarked in Colab, shadow/research only -->
     <section class="roadmap-card" aria-label="How the model was built and deployed">
         <div class="roadmap-head">
             <h3>How the model was built &amp; deployed</h3>
-            <span class="badge-formula" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4);">Deployed · LSTM via ONNX</span>
+            <span class="badge-formula" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4);">Deployed · damped persistence (k=0.70)</span>
         </div>
         <div class="roadmap-4-grid">
             <div class="roadmap-step-card">
-                <span class="step-number-tag" style="background: rgba(16, 185, 129, 0.2); color: #34d399;">1. Trained</span>
+                <span class="step-number-tag" style="background: rgba(16, 185, 129, 0.2); color: #34d399;">1. Benchmarked</span>
                 <strong>Cloud Telemetry Ingest</strong>
-                <p>9,594-row Sep 2026 export from the Sep 2026 export (then Aiven; production now TiDB Cloud), used to train the LSTM on CUDA (Google Colab).</p>
+                <p>9,594-row Sep 2026 export (then Aiven; production now TiDB Cloud), used to benchmark persistence against LR/LSTM (Google Colab); persistence won on domestic data.</p>
             </div>
             <div class="roadmap-step-card">
-                <span class="step-number-tag" style="background: rgba(16, 185, 129, 0.2); color: #34d399;">2. Preprocessed</span>
-                <strong>Temporal Sliding Window</strong>
-                <p>10-step sequence window with MinMax normalization preventing cross-session boundary leakage.</p>
+                <span class="step-number-tag" style="background: rgba(16, 185, 129, 0.2); color: #34d399;">2. Evaluated</span>
+                <strong>Held-Out Next-Step Evaluation</strong>
+                <p>Sessions 4–6 held out from the Sep 2026 export: damped persistence (k=0.70) RMSE 0.217 pts, skill vs persistence +0.584.</p>
             </div>
             <div class="roadmap-step-card">
                 <span class="step-number-tag" style="background: rgba(16, 185, 129, 0.2); color: #34d399;">3. Deployed</span>
-                <strong>Gunicorn Backend Runtime</strong>
-                <p>ONNX Runtime CPU inference on the Render backend (this web app is hosted on Azure), producing the 6-step rollout above.</p>
+                <strong>Next-Step Forecast Runtime</strong>
+                <p>Next-step damped-persistence forecast on the Render backend (this web app is hosted on Azure); LSTM/LR shadow-only, never live.</p>
             </div>
             <div class="roadmap-step-card">
                 <span class="step-number-tag" style="background: rgba(14, 165, 233, 0.2); color: #38bdf8;">4. Next Step</span>
-                <strong>Edge INT8 Quantization</strong>
-                <p>Future work converting weights to TensorFlow Lite / ESP-DL for on-device inference directly on the ESP32 microcontroller.</p>
+                <strong>Longer-Horizon Research</strong>
+                <p>Future work only if a longer-horizon model beats persistence on held-out domestic data; until then it stays research/shadow, not live.</p>
             </div>
         </div>
     </section>

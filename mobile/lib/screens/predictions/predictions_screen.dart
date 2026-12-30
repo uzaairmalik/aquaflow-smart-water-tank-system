@@ -174,7 +174,7 @@ class _PredictionsScreenState extends State<PredictionsScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'LSTM forecast · anomaly detection',
+                            'Next-step forecast · anomaly detection',
                             style: GoogleFonts.dmSans(
                               color: AquaFlowColors.textSecondary,
                               fontSize: 12,

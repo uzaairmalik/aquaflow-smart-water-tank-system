@@ -5,14 +5,13 @@ results: `ml/` (see `ml/README.md` for protocol and provenance).
 
 ## What runs live
 
-The backend serves forecasts from an **ONNX LSTM** model, falling
-back to Linear Regression when the LSTM artifacts are unavailable,
-and returning HTTP 503 when no model artifacts are present. There
-is no damped-persistence implementation in the backend code: damped
-persistence (skill +0.584 at the 1-step horizon, held-out sessions)
-is the strongest *offline benchmark* result and is reported as such,
-not as the live forecaster. Pump decisions never use ML; they use
-the 20-85% envelope and safety guards.
+The live forecaster is **damped persistence** (k = 0.70, next step
+~9 s), implemented in the backend with no model files required.
+It was the strongest short-horizon model on held-out domestic
+sessions (skill +0.584, RMSE 0.217). ONNX LSTM / Linear Regression
+run only as labelled shadow/research forecasts when artifacts are
+present. Pump decisions never use ML; they use the 20-85% envelope
+and safety guards.
 
 ## What was evaluated offline
 
@@ -23,9 +22,8 @@ the 20-85% envelope and safety guards.
   against the persistence baseline. Absolute error is large, so
   these are research results, not a deployed forecaster.
 - A trained 2-layer hidden-64 LSTM was evaluated and was unstable
-  on this short, mixed-regime dataset. The ONNX LSTM served by the
-  backend is an earlier trained model; its held-out instability is
-  why forecasts are advisory only and never drive the pump.
+  on this short, mixed-regime dataset; it is retained only as a
+  shadow/research forecast, never the live forecaster.
 - Isolation Forest anomaly scoring (200 trees, contamination 0.05,
   scaler fitted on training sessions only) flagged **392 of 3,720**
   held-out rows (10.54%). Unsupervised with no labels: scores and

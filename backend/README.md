@@ -23,14 +23,12 @@ cp .env.example .env   # then fill in your own values
 python app.py          # or: gunicorn app:app
 ```
 
-> `lstm_predictor.py` and pinned dependencies (including
-> `onnxruntime`) are included. The binary model artifacts it loads
-> from `models/` (ONNX LSTM, `lr_model_hw.pkl`, `iso_model_hw.pkl`,
-> scalers) are added separately — see
-> [`models/README.md`](models/README.md). Imports and pickle loading
-> are guarded, so without the artifacts the backend still serves
-> readings, commands and alerts, but ML is reported offline
-> (`ml_online: false`) and `GET /api/predictions` returns HTTP 503.
+> The live forecast is damped persistence (k = 0.70) implemented in
+> `app.py`; it needs no model files. `lstm_predictor.py` and the
+> binary artifacts under `models/` are optional shadow/research
+> components only — see [`models/README.md`](models/README.md).
+> Without them, shadow fields are absent/null with explicit status
+> and predictions still return 200.
 
 ## Environment variables
 
@@ -61,33 +59,28 @@ Never commit a filled-in `.env` or a service-account file.
    shadow/log-only mode when its artifact is present. It never owns
    the user-facing flag, and no detection accuracy is claimed for it
    (the domestic data has no ground-truth labels).
-4. A forecast value is written with the reading using the forecasting
-   chain below, when model artifacts are present.
+4. A damped-persistence next-step forecast is written with the
+   reading (see below); shadow models never overwrite it.
 5. Alerts are dispatched asynchronously via FCM to registered tokens,
    with invalid-token pruning. Dispatch is implemented; handset
    delivery has not been demonstrated.
 
 ## Forecasting as implemented
 
-The code in `app.py` implements this chain, in order:
+Live forecast: **damped persistence**, k = 0.70, one next step
+(~9 s): `level + 0.70 × (level − previous level)` within the same
+session (gap ≤ 60 s), otherwise plain persistence; clamped 0–100.
+No model files are required. Stale readings (>120 s) return
+`forecast_is_live: false`. Depletion fields are `null` with an
+explicit unavailable status.
 
-1. **ONNX LSTM** (`lstm_predictor.py`, sequence length 10) when the
-   module and `models/` artifacts are present — including a 6-step
-   (~54-second) pump-ON/OFF scenario rollout on
-   `GET /api/predictions`.
-2. **Linear Regression fallback** when only the scikit-learn artifacts
-   are present.
-3. **HTTP 503** when no artifacts are present (the state of a fresh
-   clone of this snapshot).
-
-There is no damped-persistence implementation in this backend. Damped
-persistence (skill +0.584 at the next-step horizon) is the best
-**offline benchmark** result on held-out domestic sessions, where
-persistence beat both Linear Regression (skill −53.31) and the LSTM
-(unstable across seeds). See [`../ml/README.md`](../ml/README.md) and
-the ML summary in the [repository README](../README.md) before quoting
-forecast quality. Legacy metrics stored with older artifacts are
-labelled as legacy training-file scores, not current claims.
+ONNX LSTM / Linear Regression, when artifacts are present, are
+computed only as `shadow_forecast` with `is_live_forecast: false`.
+Isolation Forest is shadow/log-only; missing artifact →
+`anomaly_score: null` plus `anomaly_score_status`, never silent 0.
+Offline evidence: damped persistence skill +0.584 (RMSE 0.217) on
+held-out domestic sessions; LR −53.31, LSTM unstable. See
+[`../ml/README.md`](../ml/README.md).
 Heuristic risk/confidence values in prediction payloads are explicitly
 not probabilities, and stale forecasts are flagged as stale.
 
@@ -158,9 +151,8 @@ is checked, wiring is confirmed, and the first command is OFF.
   but a real hardware acknowledgement has **not** been demonstrated
   end to end. Do not describe relay confirmation as demonstrated.
 - **FCM:** dispatch only; handset delivery has not been demonstrated.
-- **Forecasting:** implemented chain is ONNX LSTM → Linear Regression
-  → 503, subject to the model-artifact gap above; offline domestic
-  evidence favours persistence/damped persistence at short horizon.
+- **Forecasting:** live damped persistence (k = 0.70, next-step);
+  LSTM/LR shadow/research only; unit tests in `tests/`.
 - **Database:** production is TiDB Cloud. Aiven references describe
   the historical September 2026 training export, not the live
   database.

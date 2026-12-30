@@ -2,6 +2,12 @@
 
 import '../utils/server_time.dart';
 
+// TODO(deprecated): QualityForecastPoint / qualityForecast24h are legacy.
+// The live backend contract is a 1-step damped-persistence level forecast
+// (see MLPrediction.nextStepLevel); it does not send a 24 h TDS/turbidity
+// quality forecast. Do not repopulate this from predicted_level (tank level %)
+// or quality_score -- those are not TDS ppm / turbidity NTU. Kept only so
+// existing constructors/callers keep compiling; remove once no caller uses it.
 class QualityForecastPoint {
   final int hour;
   final double predictedTds;
@@ -16,12 +22,14 @@ class QualityForecastPoint {
   factory QualityForecastPoint.fromJson(Map<String, dynamic> json) {
     return QualityForecastPoint(
       hour: int.tryParse((json['hour'] ?? 0).toString()) ?? 0,
+      // Only genuine TDS/turbidity fields. Never fall back to
+      // predicted_level (level %) or quality_score (unitless score).
       predictedTds: double.tryParse(
-            (json['predicted_tds'] ?? json['tds'] ?? json['predicted_level'] ?? 0).toString(),
+            (json['predicted_tds'] ?? json['tds'] ?? 0).toString(),
           ) ??
           0.0,
       predictedTurbidity: double.tryParse(
-            (json['predicted_turbidity'] ?? json['turbidity'] ?? json['quality_score'] ?? 0).toString(),
+            (json['predicted_turbidity'] ?? json['turbidity'] ?? 0).toString(),
           ) ??
           0.0,
     );
@@ -40,6 +48,11 @@ class MLPrediction {
   final int? estimatedFillDurationMinutes;
   final double? usageRatePercentPerHour;
   final List<QualityForecastPoint> qualityForecast24h;
+
+  /// Next-step (1-step, ~9 s at 9 s cadence) damped-persistence forecast of
+  /// tank level %, from `next_step_forecast.predicted_level`. Null when the
+  /// backend sent no live next-step forecast (e.g. stale/unavailable).
+  final double? nextStepLevel;
   final bool anomalyDetected;
   final String? anomalyDescription;
   final String usagePatternNote;
@@ -61,6 +74,7 @@ class MLPrediction {
     required this.estimatedFillDurationMinutes,
     required this.usageRatePercentPerHour,
     required this.qualityForecast24h,
+    this.nextStepLevel,
     required this.anomalyDetected,
     this.anomalyDescription,
     required this.usagePatternNote,
@@ -91,10 +105,19 @@ class MLPrediction {
     final metrics = json['model_metrics'] as Map<String, dynamic>?;
     final modelMaeVal = _toDouble(json['model_mae'] ?? metrics?['mae']);
 
-    final modelName = json['model_used']?.toString() ??
-        metrics?['model_version']?.toString() ??
-        metrics?['training_data_source']?.toString() ??
-        'LSTM + Isolation Forest';
+    // Prefer the backend's display name ("Damped Persistence (k=0.70)")
+    // over the version slug ("damped-persistence-k0.70"). LSTM/LR are
+    // shadow/research only and must not be named as the live model.
+    String? nonEmpty(Object? value) {
+      final text = value?.toString().trim();
+      return (text == null || text.isEmpty) ? null : text;
+    }
+
+    final modelName = nonEmpty(json['prediction_model_name']) ??
+        nonEmpty(json['model_used']) ??
+        nonEmpty(metrics?['model_version']) ??
+        nonEmpty(metrics?['training_data_source']) ??
+        'Damped Persistence + Isolation Forest (shadow)';
 
     final recPumpTime = (json['pump_on_recommendation_time'] ??
             json['recommended_pump_time'])
@@ -110,22 +133,34 @@ class MLPrediction {
         json['risk_level']?.toString() ??
         'STABLE';
 
-    final tds = double.tryParse((json['tds'] ?? 0).toString()) ?? 0.0;
-    final turbidity = double.tryParse((json['turbidity'] ?? 0).toString()) ?? 0.0;
-
+    // Legacy field only: parse it if a backend ever sends genuine
+    // TDS/turbidity points, but never fabricate a 24 h quality forecast
+    // from the current reading when it is absent (the live contract has
+    // no such forecast). Empty means "not provided".
     final forecastRaw = json['quality_forecast_24h'];
     final List<QualityForecastPoint> forecast = forecastRaw is List
         ? forecastRaw
-            .map((p) => QualityForecastPoint.fromJson(p as Map<String, dynamic>))
+            .whereType<Map>()
+            .map((p) => QualityForecastPoint.fromJson(
+                Map<String, dynamic>.from(p)))
             .toList()
-        : List.generate(
-            24,
-            (index) => QualityForecastPoint(
-              hour: index + 1,
-              predictedTds: tds,
-              predictedTurbidity: turbidity,
-            ),
-          );
+        : const <QualityForecastPoint>[];
+
+    // Live forecast: 1-step damped persistence. anomaly_score may be null
+    // and is intentionally not parsed here (envelope flag drives the UI).
+    final nextStepRaw = json['next_step_forecast'];
+    double? nextStepLevelVal;
+    if (nextStepRaw is Map) {
+      nextStepLevelVal = _toDouble(nextStepRaw['predicted_level']);
+    }
+    if (nextStepLevelVal == null) {
+      // 1-step alias kept by the backend for older consumers.
+      final aliasRaw = json['quality_forecast_54s'];
+      if (aliasRaw is List && aliasRaw.isNotEmpty && aliasRaw.first is Map) {
+        nextStepLevelVal =
+            _toDouble((aliasRaw.first as Map)['predicted_level']);
+      }
+    }
 
     return MLPrediction(
       id: int.tryParse((json['id'] ?? 0).toString()) ?? 0,
@@ -140,6 +175,7 @@ class MLPrediction {
           _toDouble(json['estimated_fill_duration_minutes'])?.round(),
       usageRatePercentPerHour: usageRate,
       qualityForecast24h: forecast,
+      nextStepLevel: nextStepLevelVal,
       anomalyDetected: json['anomaly_detected'] == true ||
           anomaly == 1 ||
           (json['prediction']?.toString().toLowerCase().contains('anomaly') ?? false),

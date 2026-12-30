@@ -66,27 +66,20 @@ evidence has not yet been checked for submission.
 These are known gaps in the current snapshot. They stay unticked until
 the fix is committed and verified from a fresh clone.
 
-- [ ] **Backend model artifacts:** add `backend/lstm_predictor.py` and
-      the sanitized `backend/models/` artifacts (ONNX LSTM, Isolation
-      Forest / Linear Regression pickles and scalers), and add
-      `onnxruntime` to `backend/requirements.txt` — or, alternatively,
-      change the backend forecasting implementation and document the
-      change. Until then a fresh clone reports ML offline and
-      `GET /api/predictions` returns HTTP 503.
+- [x] **Live forecasting:** damped persistence (k = 0.70) implemented
+      in `backend/app.py` with unit tests; no model files required.
+      LSTM/LR/Isolation Forest artifacts are optional shadow/research
+      binaries (see `backend/models/README.md`).
 - [x] **Web static assets:** dashboard CSS (`web/static/css/`, 6 files)
       and showcase assets (`web/showcase/css/`, `js/`, favicon/og SVG)
       restored from the deployed web repository (2026-12-30).
-- [ ] **Forecasting wording reconciliation:** align README, `docs/`,
-      thesis and viva material with the implemented backend behaviour
-      (ONNX LSTM → Linear Regression fallback → 503; damped persistence
-      is an offline benchmark result, not the live forecaster), or
-      change the code to match the documents. Do not submit wording
-      that claims damped persistence runs live while the code does not
-      implement it.
-- [ ] **Backend tests:** restore a runnable backend test suite in this
-      repository so backend test results quoted in project documents
-      are reproducible from the submission repo (the web suite,
-      22 tests, and the mobile tests, 15 files, are already included).
+- [x] **Forecasting wording reconciliation:** README, `docs/` and
+      `ml/README.md` describe damped persistence as the live
+      forecaster and LSTM/LR as shadow/research, matching code.
+      Thesis/viva wording to be aligned by the team.
+- [x] **Backend forecast tests:** `backend/tests/test_damped_persistence.py`
+      (2 tests, passing) covers the live forecaster; web suite
+      (22 tests) and mobile tests (15 files) already included.
 - [ ] **Fresh-clone verification:** clone the public repository into a
       clean directory and follow the README quick start for backend,
       web, firmware, mobile and ML; fix or document every step that

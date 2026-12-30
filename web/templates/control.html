@@ -708,8 +708,8 @@
                         Manual Control
                     </h3>
                     <label class="toggle" style="display: inline-flex; align-items: center; gap: 8px;">
-                        <span style="font-size: 0.74rem; font-weight: 800; color: #38bdf8;" id="modeLabelText">AUTO (local reminder)</span>
-                        <input type="checkbox" id="autoControlToggle" checked aria-label="Automatic pump control" aria-describedby="ctrlOfflineNote">
+                        <span style="font-size: 0.74rem; font-weight: 800; color: #38bdf8;" id="modeLabelText">Backend AUTO interlock (local reminder on)</span>
+                        <input type="checkbox" id="autoControlToggle" checked aria-label="Local manual-control reminder only; backend pump interlock stays automatic" aria-describedby="ctrlOfflineNote">
                         <span class="toggle-slider"></span>
                     </label>
                 </div>
@@ -868,7 +868,7 @@
             <!-- Manual Override Timeout Indicator -->
             <div id="manualTimer" style="margin-top: 14px; padding: 12px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 12px; display: none;">
                 <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem;">
-                    <span style="color: #fbbf24; font-weight: 700;">Manual reminder ends after (local timer only — backend mode is fixed AUTO interlock):</span>
+                    <span style="color: #fbbf24; font-weight: 700;">Local manual reminder ends after (timer only — backend mode is always the fixed AUTO safety interlock; this toggle sends nothing to the backend):</span>
                     <strong style="font-family: 'JetBrains Mono', monospace; color: var(--text-primary);" id="timerValue">30:00</strong>
                 </div>
             </div>

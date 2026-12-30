@@ -539,7 +539,23 @@ function renderFilteredAlerts() {
         return;
     }
 
-    feed.innerHTML = filtered.map(alert => {
+    const _ageText = (a) => {
+        const secs = (a.age_seconds != null) ? Number(a.age_seconds)
+            : Math.max(0, (Date.now() - new Date(a.timestamp).getTime()) / 1000);
+        if (!Number.isFinite(secs)) return 'age unknown';
+        if (secs < 3600) return Math.max(1, Math.round(secs / 60)) + ' min old';
+        if (secs < 86400) return Math.round(secs / 3600) + ' h old';
+        return Math.round(secs / 86400) + ' days old';
+    };
+    const _bySev = {};
+    filtered.forEach(a => { const k = String(a.severity || 'info'); _bySev[k] = (_bySev[k] || 0) + 1; });
+    const _oldest = filtered.reduce((m, a) => Math.max(m, Number(a.age_seconds) || 0), 0);
+    const _summary = `<div role="status" style="padding:10px 14px;margin-bottom:10px;border:1px solid rgba(148,163,184,.35);border-radius:12px;font-size:.82rem;line-height:1.5;">`
+        + `<strong>${filtered.length} alert${filtered.length === 1 ? '' : 's'} in this view</strong> `
+        + `(${Object.entries(_bySev).map(([k, v]) => escapeHTML(k) + ': ' + v).join(' · ')})`
+        + (_oldest ? ` · oldest ${_ageText({ age_seconds: _oldest })}` : '')
+        + `. Alerts stay listed until acknowledged/dismissed here — nothing is auto-cleared.</div>`;
+    feed.innerHTML = _summary + filtered.map(alert => {
         const isCrit = alert.severity === 'critical' || alert.severity === 'danger';
         const isWarn = alert.severity === 'warning';
         const sevClass = isCrit ? 'is-critical' : (isWarn ? 'is-warning' : 'is-info');
@@ -589,6 +605,8 @@ function renderFilteredAlerts() {
                         <div class="alert-entry-meta">
                             <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ${timeStr}</span>
                             <span>&bull; Node ESP32-TK-01</span>
+                            <span>&bull; ${_ageText(alert)}</span>
+                            <span>&bull; ${alert.read ? 'Acknowledged' : 'Active / unread'}</span>
                         </div>
                     </div>
                 </div>

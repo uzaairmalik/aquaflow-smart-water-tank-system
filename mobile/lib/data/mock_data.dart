@@ -79,26 +79,27 @@ class MockData {
   }
 
   // ── Mock ML Prediction (for Predictions screen) ───────────────────────────
-  // Represents a mid-afternoon prediction: tank will empty in ~4.5 hours.
-  // Pump recommended for 6:30 PM. No anomaly detected.
+  // Offline/simulated only, mirroring the live contract: 1-step damped
+  // persistence next-step level, no depletion countdown, no usage-rate or
+  // pump-time estimate, and no 24 h quality forecast. Nulls are deliberate
+  // so a demo can never show fabricated numbers the backend would not send.
   static MLPrediction get prediction => MLPrediction(
     id: 5001,
     generatedAt: DateTime.now().subtract(const Duration(minutes: 18)),
-    hoursUntilEmpty: 4.38,
-    minutesUntilEmpty: 263,
-    pumpOnRecommendationTime: '18:30',
+    hoursUntilEmpty: null,
+    minutesUntilEmpty: null,
+    pumpOnRecommendationTime: null,
     estimatedFillDurationMinutes: 45,
-    usageRatePercentPerHour: 2.8,
-    qualityForecast24h: List.generate(24, (hour) => QualityForecastPoint(
-      hour: hour + 1,
-      predictedTds: 240.0 + hour * 3.5,
-      predictedTurbidity: 2.5 + (hour % 6) * 0.4,
-    )),
+    usageRatePercentPerHour: null,
+    qualityForecast24h: const [],
+    // Simulated next-step level (%) near MockData.currentReading (68.5%).
+    nextStepLevel: 68.2,
     anomalyDetected: false,
     anomalyDescription: null,
-    usagePatternNote: '[MOCK] Simulated normal weekday pattern',
-    modelUsed: '[MOCK] LSTM Offline Fallback Model (2-layer)',
-    modelMae: 0.42,
+    usagePatternNote: '[MOCK] Offline simulated next-step forecast; '
+        'no depletion estimate available',
+    modelUsed: '[MOCK] Damped Persistence (k=0.70) - offline simulated',
+    modelMae: null,
     qualityTrend: 'STABLE',
   );
 
@@ -106,20 +107,20 @@ class MockData {
   static MLPrediction get predictionWithAnomaly => MLPrediction(
     id: 5002,
     generatedAt: DateTime.now().subtract(const Duration(minutes: 5)),
-    hoursUntilEmpty: 1.5,
-    minutesUntilEmpty: 90,
-    pumpOnRecommendationTime: '15:00',
+    hoursUntilEmpty: null,
+    minutesUntilEmpty: null,
+    pumpOnRecommendationTime: null,
     estimatedFillDurationMinutes: 35,
-    usageRatePercentPerHour: 8.2,  // Very high! Possible leak
-    qualityForecast24h: List.generate(24, (h) => QualityForecastPoint(
-      hour: h + 1, predictedTds: 380.0 + h * 8.0,
-      predictedTurbidity: 7.0 + (h % 4) * 1.2)),
+    usageRatePercentPerHour: null,
+    qualityForecast24h: const [],
+    // Simulated next-step level (%) near MockData.criticalReading (12.0%).
+    nextStepLevel: 11.8,
     anomalyDetected: true,
-    anomalyDescription: '[MOCK WARNING] Abnormal usage rate detected (8.2%/hr vs avg 2.5%/hr). '
-        'Possible pipe leak or unauthorized tank access.',
-    usagePatternNote: '[MOCK] Abnormal usage pattern - investigate leak',
-    modelUsed: '[MOCK] LSTM Offline Fallback Model (2-layer)',
-    modelMae: 0.42,
+    anomalyDescription: '[MOCK WARNING] Simulated anomaly flag for UI '
+        'testing only. No live Isolation Forest score in offline mock.',
+    usagePatternNote: '[MOCK] Simulated anomaly - offline demo only',
+    modelUsed: '[MOCK] Damped Persistence (k=0.70) - offline simulated',
+    modelMae: null,
     qualityTrend: 'DEGRADING',
   );
 }

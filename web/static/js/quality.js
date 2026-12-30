@@ -124,9 +124,16 @@ function renderQualityData(data) {
     // TDS — shared thresholds (defect 9): <=450 OK, 450-500 caution, >500 high.
     const tds = (s.tds_ppm != null && Number.isFinite(Number(s.tds_ppm))) ? Math.round(s.tds_ppm) : null;
     setText('qTdsValue', tds === null ? '—' : tds);
+    const sensorFaults = Array.isArray(data.sensor_faults) ? data.sensor_faults
+        : (Array.isArray(s.sensor_faults) ? s.sensor_faults : []);
+    const tdsFault = tds === 0 || sensorFaults.some(f => String(f).includes('tds'));
+    const tempFault = sensorFaults.some(f => String(f).includes('temp'));
     const tdsBadge = document.getElementById('qTdsBadge');
     if (tdsBadge) {
-        if (tds === null) {
+        if (tdsFault) {
+            tdsBadge.textContent = 'Sensor fault — 0 ppm is not a valid reading';
+            tdsBadge.className = 'badge-alert'; tdsBadge.style.color = '#f87171';
+        } else if (tds === null) {
             tdsBadge.textContent = '—';
             tdsBadge.className = 'badge-potable';
         } else if (tds <= 450) {
@@ -166,7 +173,10 @@ function renderQualityData(data) {
     setText('qTempValue', temp === null ? '—' : temp.toFixed(1));
     const tempBadge = document.getElementById('qTempBadge');
     if (tempBadge) {
-        if (temp === null) {
+        if (tempFault) {
+            tempBadge.textContent = 'Sensor fault';
+            tempBadge.className = 'badge-alert'; tempBadge.style.color = '#f87171';
+        } else if (temp === null) {
             tempBadge.textContent = '—';
             tempBadge.className = 'badge-digital';
         } else if (temp <= 45) {
@@ -245,6 +255,19 @@ function renderQualityData(data) {
         }
     }
 
+    // Sensor faults suppress the score: never 94 EXCELLENT next to
+    // TDS 0 / fault alerts (17 Dec 2026 live-audit contradiction).
+    if (tdsFault || tempFault || data.quality_status === 'sensor_fault'
+            || s.quality_status === 'sensor_fault') {
+        setText('wqiScoreNumber', '—');
+        const classElF = document.getElementById('wqiClassification');
+        if (classElF) { classElF.textContent = 'Sensor fault — score unavailable'; classElF.style.color = '#f87171'; }
+        const circleF = document.getElementById('wqiGaugeCircle');
+        if (circleF) { circleF.style.strokeDashoffset = 471.24; circleF.style.stroke = '#ef4444'; }
+        const noteF = document.getElementById('wqiFaultNote');
+        if (noteF) { noteF.hidden = false; noteF.textContent = 'Quality score unavailable: ' + (sensorFaults.length ? sensorFaults.join(', ') : 'sensor fault') + '. Turbidity is uncalibrated (dummy-derived in current firmware); any score is an estimate, not a calibrated potability measurement.'; }
+        return;
+    }
     // Calculate WQI (0-100). No TDS and no turbidity = no score:
     // never paint 100 EXCELLENT from missing sensors.
     if (tds === null && turb === null) {

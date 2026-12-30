@@ -845,7 +845,7 @@ function triggerMockPushNotification(title, body) {
 }
 
 /* ==========================================================================
-   4. Chart.js Implementation: Level History + 6-Step LSTM Forecast
+   4. Chart.js Implementation: Level History + Historical Oct Snapshot
    ========================================================================== */
 // Past points are reading steps (-6 … Now), NOT hours of history. The
 // shape is illustrative only and is labelled as such in the legend and
@@ -855,8 +855,8 @@ function triggerMockPushNotification(title, body) {
 const pastSteps = ['08 Oct 2026 · −6', '08 Oct · −5', '08 Oct · −4', '08 Oct · −3', '08 Oct · −2', '08 Oct · −1', '08 Oct 2026 12:50 PM PKT (last reading)'];
 const historicalLevels = [33.6, 36.3, 42.2, 49.7, 47.4, 45.0, 45.4];
 
-// 6-step LSTM forecast (~54 s ahead, 9 s cadence) — the real deployed
-// horizon, not the old 6-hour linear-regression illustration.
+// Historical 6-step Oct LSTM snapshot (~54 s, 08 Oct 2026) — labelled
+// not-live; the live forecast is next-step damped persistence (~9 s).
 const forecastHours = ['08 Oct · +9s', '08 Oct · +18s', '08 Oct · +27s', '08 Oct · +36s', '08 Oct · +45s', '08 Oct · +54s'];
 // Only the stored forecast endpoints exist in the web app (+1 = 44.8%,
 // +6 = 44.5%, same values the Predictions page plots). Steps +2..+5 are
@@ -919,7 +919,7 @@ function setupChart() {
           spanGaps: false
         },
         {
-          label: 'Stored LSTM forecast points',
+          label: 'Historical Oct LSTM snapshot points (not live)',
           data: forecastData,
           borderColor: forecastColor,
           borderDash: [6, 6],

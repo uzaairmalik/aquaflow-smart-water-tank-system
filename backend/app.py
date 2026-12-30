@@ -79,6 +79,90 @@ def is_within_envelope(data) -> bool:
             and float(data["tds"]) <= e["tds_max"]
             and float(data["turbidity"]) < e["turbidity_max"])
 
+
+# ── Live forecasting: damped persistence (audited, 2026-12-25 ML pack) ──
+# Domestic short-horizon evidence: damped persistence RMSE 0.217,
+# skill +0.584 vs persistence; LR skill -53.31 and LSTM failed on the
+# same domestic protocol, so LSTM/LR are shadow/research only and must
+# never be the primary live forecast. Formula (ml/train_aquaflow_ml.py):
+#   next_level = level + k * level_delta_1,  level_delta_1 = level - prev
+# k=0.70 was selected on validation for the next-step (~9 s) horizon.
+# level_delta_1 is defined within a session only (gap > 60 s = new
+# session, delta 0), so callers must pass previous_level=None across gaps.
+DAMPED_PERSISTENCE_K = 0.70
+FORECAST_STEP_SECONDS = 9
+FORECAST_SESSION_GAP_SECONDS = 60
+FORECAST_STALE_AFTER_SECONDS = 120
+
+
+def clamp_level(level) -> float:
+    return max(0.0, min(100.0, float(level)))
+
+
+def damped_persistence_forecast(current_level, previous_level=None,
+                                k=DAMPED_PERSISTENCE_K) -> float:
+    """Next-step (~9 s) damped-persistence forecast, clamped to 0-100.
+
+    Missing/short history degrades to plain persistence (delta 0);
+    this never depends on model files and never raises for None input
+    history. Non-finite previous level is treated as missing.
+    """
+    current = float(current_level)
+    if not math.isfinite(current):
+        raise ValueError("current_level must be finite")
+    if previous_level is None:
+        return clamp_level(current)
+    try:
+        previous = float(previous_level)
+    except (TypeError, ValueError):
+        return clamp_level(current)
+    if not math.isfinite(previous):
+        return clamp_level(current)
+    return clamp_level(current + float(k) * (current - previous))
+
+
+def forecast_is_stale(reading_age_seconds) -> bool:
+    """True when a forecast must not be presented as live.
+
+    Unknown age is treated as stale (fail-honest, not fail-live).
+    """
+    if reading_age_seconds is None:
+        return True
+    try:
+        return float(reading_age_seconds) > FORECAST_STALE_AFTER_SECONDS
+    except (TypeError, ValueError):
+        return True
+
+
+def isolation_forest_status(iso, iso_scaler) -> str:
+    return ("available_shadow" if (iso is not None and iso_scaler is not None)
+            else "unavailable_model_missing")
+
+
+SHADOW_FORECAST_ENV_VAR = "AQUAFLOW_SHADOW_FORECAST"
+
+
+def shadow_forecast_enabled(env=None) -> bool:
+    """True only if shadow LSTM/LR computation is explicitly enabled.
+
+    Default OFF in production: shadow computation adds per-request
+    latency and its output is research-only (never the live forecast),
+    so it runs only when AQUAFLOW_SHADOW_FORECAST is 1/true/yes/on
+    (case-insensitive). Model loading / presence reporting is not
+    gated; only the per-request LSTM/LR computation is. Isolation
+    Forest scoring is unaffected by this gate.
+    """
+    environ = os.environ if env is None else env
+    return str(environ.get(SHADOW_FORECAST_ENV_VAR, "")).strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+
+
+def disabled_shadow_forecast() -> dict:
+    """Consistent shadow_forecast shape when the gate is off."""
+    return {"status": "disabled", "is_live_forecast": False}
+
+
 FAULT_EPISODE_ID_RANGES = [
     (10193, 10259),
     (10262, 10276),
@@ -465,32 +549,31 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODELS_DIR = os.path.join(BASE_DIR, "models")
 
 def load_models():
-    try:
-        # Suppress sklearn version mismatch warnings (models trained on 1.6.1)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+    """Load shadow/research models independently.
 
-            with open(os.path.join(MODELS_DIR, "lr_model_hw.pkl"), "rb") as f:
-                lr_model = pickle.load(f)
-
-            with open(os.path.join(MODELS_DIR, "iso_model_hw.pkl"), "rb") as f:
-                iso_model = pickle.load(f)
-
-            with open(os.path.join(MODELS_DIR, "scaler_hw.pkl"), "rb") as f:
-                scaler = pickle.load(f)
-
-        # Sanity-check feature counts match training configuration
-        assert getattr(lr_model,  "n_features_in_", 4) == 4, "lr_model expects 4 features"
-        assert getattr(iso_model, "n_features_in_", 5) == 5, "iso_model expects 5 features"
-        assert getattr(scaler,    "n_features_in_", 5) == 5, "scaler expects 5 features"
-
-        logger.info("✅ Models loaded successfully (lr=4 feats, iso/scaler=5 feats)")
-        return lr_model, iso_model, scaler
-
-    except Exception as e:
-        logger.error(f"❌ Model loading failed: {e}")
-        return None, None, None
-
+    Live forecasting is damped persistence and needs no model files, so
+    a missing pickle must only disable that shadow component (reported
+    explicitly), never forecasting or the other shadow models.
+    """
+    loaded = {}
+    for name, filename, expected_features in (
+        ("lr_model", "lr_model_hw.pkl", 4),
+        ("iso_model", "iso_model_hw.pkl", 5),
+        ("scaler", "scaler_hw.pkl", 5),
+    ):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                with open(os.path.join(MODELS_DIR, filename), "rb") as f:
+                    model = pickle.load(f)
+            assert getattr(model, "n_features_in_", expected_features) == expected_features, \
+                f"{name} expects {expected_features} features"
+            loaded[name] = model
+            logger.info(f"Shadow model loaded: {name}")
+        except Exception as e:
+            logger.warning(f"Shadow model unavailable ({name}): {e}")
+            loaded[name] = None
+    return loaded["lr_model"], loaded["iso_model"], loaded["scaler"]
 
 lr_model, iso_model, scaler = load_models()
 
@@ -499,8 +582,8 @@ try:
     lstm_predictor = LSTMPredictor(MODELS_DIR)
 except Exception as e:
     # The LSTM module and model files are not part of this repository
-    # snapshot. Degrade gracefully: forecasting falls back to the
-    # baseline paths and ml_online reports False until they are supplied.
+    # snapshot. LSTM is shadow/research only; live forecasting is
+    # damped persistence and does not depend on these files.
     logger.warning(f"LSTM predictor unavailable, continuing without it: {e}")
 
     class _UnavailableLSTMPredictor:
@@ -906,13 +989,24 @@ def convert_esp32(payload):
 @app.route("/health", methods=["GET"])
 def health():
     db_ok = check_db_connection()
-    models_ok = (lstm_predictor.is_loaded or lr_model is not None) and iso_model is not None and scaler is not None
+    shadow_models_ok = (lstm_predictor.is_loaded or lr_model is not None) and iso_model is not None and scaler is not None
+    shadow_enabled = shadow_forecast_enabled()
 
     return jsonify({
         "status": "ok" if db_ok else "degraded",
         "db_connected": db_ok,
-        "models_loaded": models_ok,
+        "forecast_method": "damped_persistence",
+        "forecast_k": DAMPED_PERSISTENCE_K,
+        "forecast_horizon_seconds": FORECAST_STEP_SECONDS,
+        "forecast_online": True,
+        "models_loaded": shadow_models_ok,
+        "shadow_models_loaded": shadow_models_ok,
+        "shadow_forecast_enabled": shadow_enabled,
+        "shadow_forecast_status": ("enabled_shadow_research"
+                                   if shadow_enabled else "disabled"),
+        "isolation_forest_status": isolation_forest_status(iso_model, scaler),
         "lstm_loaded": lstm_predictor.is_loaded,
+        "lstm_role": "shadow_research_not_live",
         "lstm_metrics": lstm_predictor.metrics if lstm_predictor.is_loaded else None,
         # A-01 (2026-10-27): the served lstm_metrics are a LEGACY
         # training-file score (Sep 28-30, 9,594-row export). They are
@@ -964,36 +1058,85 @@ def ingest():
         # Layer 3 (ML): Isolation Forest still scores every reading; its raw
         # score is stored in anomaly_score for analysis and viva demo
         # ("model raw output vs deployed decision"). Deliberately NOT commented
-        # out - it remains a live ML component of the pipeline.
-        anomaly_score = 0.0
-        predicted_level = data["water_level"]
+        # out - it remains a shadow ML component of the pipeline.
+        # Missing shadow model => explicit null + status, never silent 0
+        # (0 is a plausible Isolation Forest decision score).
+        anomaly_score = None
+        anomaly_score_status = isolation_forest_status(iso_model, scaler)
+        shadow_enabled = shadow_forecast_enabled()
+        shadow_forecast = ({"status": "unavailable",
+                            "is_live_forecast": False}
+                           if shadow_enabled else disabled_shadow_forecast())
 
         conn = get_db()
         cur = conn.cursor()
 
         if iso_model and scaler:
-            features_iso = build_anomaly_features(data)
-            scaled_iso = scaler.transform(features_iso)
-            if hasattr(iso_model, "decision_function"):
-                anomaly_score = float(iso_model.decision_function(scaled_iso)[0])
-
-        if lstm_predictor.is_loaded:
-            # Prediction must never sink the reading: on any ML failure we
-            # store the current level and keep the data flowing.
             try:
-                predicted_level = round(lstm_predictor.predict_next(data, cur=cur), 2)
+                features_iso = build_anomaly_features(data)
+                scaled_iso = scaler.transform(features_iso)
+                if hasattr(iso_model, "decision_function"):
+                    anomaly_score = float(iso_model.decision_function(scaled_iso)[0])
+                else:
+                    anomaly_score_status = "unavailable_no_decision_function"
             except Exception as e:
-                logger.warning(f"LSTM prediction failed, using current level: {e}")
-                predicted_level = data["water_level"]
-        elif lr_model:
-            try:
-                features_lr = build_lr_features(data)
-                predicted_level = float(lr_model.predict(features_lr)[0])
-            except Exception as e:
-                logger.warning(f"LR prediction failed, using current level: {e}")
-                predicted_level = data["water_level"]
+                # Shadow scoring must never sink the reading.
+                logger.warning(f"Isolation Forest shadow scoring failed: {e}")
+                anomaly_score = None
+                anomaly_score_status = "unavailable_scoring_error"
 
-        predicted_level = max(0.0, min(100.0, float(predicted_level)))
+        # Primary live forecast: damped persistence (audited). Previous
+        # level only counts within the same session (gap <= 60 s, as in
+        # training); across a gap/short history this is plain persistence.
+        previous_level = None
+        try:
+            cur.execute("""
+                SELECT water_level,
+                       TIMESTAMPDIFF(SECOND, timestamp, NOW())
+                           AS reading_age_seconds
+                FROM sensor_readings
+                ORDER BY timestamp DESC, id DESC
+                LIMIT 1
+            """)
+            prev_row = cur.fetchone()
+            if prev_row and prev_row[1] is not None and \
+                    float(prev_row[1]) <= FORECAST_SESSION_GAP_SECONDS:
+                previous_level = prev_row[0]
+        except Exception as e:
+            logger.warning(f"Previous-level lookup failed, using persistence: {e}")
+            previous_level = None
+
+        predicted_level = damped_persistence_forecast(
+            data["water_level"], previous_level)
+
+        # Optional shadow/research forecast: only when explicitly
+        # enabled (AQUAFLOW_SHADOW_FORECAST, default off) and already
+        # loaded. When the gate is off no LSTM/LR computation runs at
+        # all. Never stored as predicted_level, never the live
+        # forecast: LSTM/LR failed vs persistence on domestic data.
+        if shadow_enabled:
+            try:
+                if lstm_predictor.is_loaded:
+                    shadow_level = lstm_predictor.predict_next(data, cur=cur)
+                    if shadow_level is not None:
+                        shadow_forecast = {
+                            "status": "available_shadow",
+                            "method": "lstm_onnx_shadow_research",
+                            "predicted_level": round(clamp_level(shadow_level), 2),
+                            "is_live_forecast": False,
+                        }
+                elif lr_model:
+                    shadow_level = float(lr_model.predict(build_lr_features(data))[0])
+                    shadow_forecast = {
+                        "status": "available_shadow",
+                        "method": "linear_regression_shadow_research",
+                        "predicted_level": round(clamp_level(shadow_level), 2),
+                        "is_live_forecast": False,
+                    }
+            except Exception as e:
+                logger.warning(f"Shadow forecast failed (ignored): {e}")
+                shadow_forecast = {"status": "unavailable",
+                                   "is_live_forecast": False}
 
         cur.execute("""
             INSERT INTO sensor_readings
@@ -1087,9 +1230,18 @@ def ingest():
             "status": "ok",
             "reading_id": reading_id,
             "anomaly": bool(anomaly_flag),
-            "anomaly_score": round(anomaly_score, 4),
+            "anomaly_score": round(anomaly_score, 4) if anomaly_score is not None else None,
+            "anomaly_score_status": anomaly_score_status,
+            "isolation_forest_status": anomaly_score_status,
             "within_envelope": bool(envelope_ok),
             "predicted_level": round(predicted_level, 2),
+            "forecast_method": "damped_persistence",
+            "forecast_k": DAMPED_PERSISTENCE_K,
+            "forecast_horizon_seconds": FORECAST_STEP_SECONDS,
+            "forecast_is_live": True,
+            "shadow_forecast": shadow_forecast,
+            "shadow_forecast_enabled": shadow_enabled,
+            "shadow_forecast_status": shadow_forecast["status"],
             "tds_alert": current_tds > PROTOTYPE_ENVELOPE["tds_max"],
             "turbidity_alert": current_turbidity >= PROTOTYPE_ENVELOPE["turbidity_max"],
             "converted_data": {
@@ -1428,48 +1580,21 @@ def labels():
         safe_close(cur, conn)
 
 
-def _forecast_depletion(pump_off_forecast, current_level, step_seconds=9):
-    """Depletion rate from the pump-OFF forecast's own trend.
-
-    CANONICAL SLOPE (2026-11-08 review fix): the LSTM's first-step
-    prediction jumps ~0.64% below the current level and then flattens
-    (live: 45.42 -> 44.78, 44.61, 44.51, 44.48, 44.49, 44.53), so
-    extrapolating the FIRST-step drop (0.64% x 400 steps/h = 256%/h,
-    "empty in 11 min") is wrong. The honest rate is the forecast's
-    trend over its whole horizon — the same formula the dashboard uses
-    ((last - first) / (steps x 9 s)): (44.78 - 44.53) / 54 s = 16.7%/h,
-    empty in ~2.7 h from 45.4%.
-
-    Returns (usage_rate_per_hour, hours_until_empty); each None when
-    the forecast shows no drawdown.
-    """
-    if not pump_off_forecast or current_level is None or current_level <= 0:
-        return None, None
-    try:
-        first_level = float(pump_off_forecast[0]["predicted_level"])
-        last_level = float(pump_off_forecast[-1]["predicted_level"])
-    except (KeyError, TypeError, ValueError):
-        return None, None
-    horizon_seconds = len(pump_off_forecast) * step_seconds
-    if horizon_seconds <= 0:
-        return None, None
-    drop_per_hour = (first_level - last_level) / horizon_seconds * 3600
-    if drop_per_hour <= 0.01:
-        return None, None
-    return round(drop_per_hour, 3), round(current_level / drop_per_hour, 2)
-
-
 @app.route("/api/predictions", methods=["GET"])
 def predictions():
     """
     Water level forecast + anomaly status.
 
-    Two short-horizon scenarios (6 steps x ~9s):
-      pump_on_forecast  - pump stays ON  (fill / rising)
-      pump_off_forecast - pump stays OFF (depletion)
-
-    hours_until_empty is from the pump-OFF scenario so it correctly
-    reflects how long tank lasts without refilling.
+    Primary live forecast is damped persistence, next step only
+    (~9 s, k=0.70) -- the audited domestic winner (RMSE 0.217,
+    skill +0.584 vs persistence). LSTM/LR failed vs persistence
+    domestically and are returned only as shadow/research fields
+    when AQUAFLOW_SHADOW_FORECAST enables them (default off) and
+    they are already loaded. Damped persistence does not condition on
+    pump state, so pump_on/pump_off arrays carry the same next-step
+    level (kept for response-shape compatibility, labelled honestly);
+    no 6-step scenario or depletion extrapolation is claimed.
+    Stale readings (>120 s, or unknown age) are labelled not-live.
     """
     conn = None
     cur = None
@@ -1490,23 +1615,29 @@ def predictions():
 
         row = cur.fetchone()
 
+        shadow_enabled = shadow_forecast_enabled()
+        shadow_forecast = ({"status": "unavailable",
+                            "is_live_forecast": False}
+                           if shadow_enabled else disabled_shadow_forecast())
+
         if not row:
             return jsonify({
                 "data_available": False,
-                "ml_online": lstm_predictor.is_loaded or (lr_model is not None),
+                "ml_online": False,
+                "forecast_online": False,
+                "forecast_method": "damped_persistence",
+                "forecast_k": DAMPED_PERSISTENCE_K,
+                "forecast_horizon_seconds": FORECAST_STEP_SECONDS,
+                "shadow_forecast": shadow_forecast,
+                "shadow_forecast_enabled": shadow_enabled,
+                "shadow_forecast_status": shadow_forecast["status"],
                 "error": "No sensor readings in database yet."
             }), 404
 
-        if not lstm_predictor.is_loaded and not lr_model:
-            return jsonify({
-                "data_available": False,
-                "ml_online": False,
-                "error": "ML model not loaded."
-            }), 503
-
-        # Fetch recent 10 readings to construct LSTM sequence window
+        # No 503 for missing model files: the live forecaster needs none.
         cur.execute("""
-            SELECT water_level, temperature, tds, turbidity, pump_status
+            SELECT water_level, temperature, tds, turbidity, pump_status,
+                   timestamp
             FROM sensor_readings
             ORDER BY timestamp DESC, id DESC
             LIMIT 10
@@ -1519,77 +1650,112 @@ def predictions():
         current_turb  = float(row.get("turbidity") or 0)
         current_temp  = float(row["temperature"]  or 0)
         anomaly_detected = bool(row.get("anomaly_flag", 0))
-        anomaly_score    = float(row.get("anomaly_score") or 0)
+        # Preserve null (not scored / model missing); never coerce to 0.
+        anomaly_score = row.get("anomaly_score")
+        if anomaly_score is not None:
+            anomaly_score = float(anomaly_score)
+        if_status = isolation_forest_status(iso_model, scaler)
+        anomaly_score_status = (
+            "available_shadow_stored" if anomaly_score is not None
+            else "unavailable_not_scored_or_model_missing")
 
-        base_time = datetime.utcnow()
+        reading_age = row.get("reading_age_seconds")
+        stale = forecast_is_stale(reading_age)
+        forecast_is_live = not stale
 
-        # Forecast steps are ~9s apart (training data cadence), NOT hours.
-        STEP_SECONDS = 9
+        # Previous level only within the same session (gap <= 60 s).
+        previous_level = None
+        if len(recent_rows) >= 2:
+            prev_row, last_row = recent_rows[-2], recent_rows[-1]
+            try:
+                gap = (last_row["timestamp"] - prev_row["timestamp"]).total_seconds()
+            except Exception:
+                gap = None
+            if gap is not None and 0 <= gap <= FORECAST_SESSION_GAP_SECONDS:
+                previous_level = prev_row.get("water_level")
 
-        def _run_forecast(pump_state):
-            """Roll 6 predictions with fixed pump state using LSTM or LR fallback."""
-            out = []
-            if lstm_predictor.is_loaded:
-                lstm_forecast = lstm_predictor.forecast_horizon(recent_rows, pump_state=pump_state, steps=6)
-                for h, level in enumerate(lstm_forecast, start=1):
-                    quality = max(0, min(100, 100 - (current_tds / 10) - (current_turb * 3)))
-                    out.append({
-                        "step":            h,
-                        "timestamp":       (base_time + timedelta(seconds=h * STEP_SECONDS)).isoformat(),
-                        "predicted_level": round(max(0.0, min(100.0, float(level))), 2),
-                        "pump_assumed":    pump_state,
-                        "quality_score":   round(quality, 1),
-                    })
-            else:
-                level = current_level
-                for h in range(1, 7):
+        next_level = damped_persistence_forecast(current_level, previous_level)
+
+        reading_ts = row.get("timestamp")
+        if isinstance(reading_ts, datetime):
+            forecast_ts = reading_ts + timedelta(seconds=FORECAST_STEP_SECONDS)
+        else:
+            forecast_ts = datetime.utcnow() + timedelta(seconds=FORECAST_STEP_SECONDS)
+        quality = max(0, min(100, 100 - (current_tds / 10) - (current_turb * 3)))
+
+        def _next_step(pump_state):
+            # Same level for both pump labels: damped persistence is not
+            # pump-conditioned. pump_assumed is kept only for compat.
+            return [{
+                "step":            1,
+                "timestamp":       forecast_ts.isoformat(),
+                "predicted_level": round(next_level, 2),
+                "pump_assumed":    pump_state,
+                "pump_conditioned": False,
+                "method":          "damped_persistence",
+                "is_live":         forecast_is_live,
+                "quality_score":   round(quality, 1),
+            }]
+
+        pump_on_forecast  = _next_step(pump_state=1)
+        pump_off_forecast = _next_step(pump_state=0)
+        live_forecast = (pump_on_forecast
+                         if int(row.get("pump_status") or 0) == 1
+                         else pump_off_forecast)
+
+        # Next-step-only forecast cannot support depletion extrapolation.
+        usage_rate_per_hour, hours_until_empty = None, None
+        recommended_pump_time = None
+
+        # Optional shadow/research forecast: only when explicitly
+        # enabled (AQUAFLOW_SHADOW_FORECAST, default off) and already
+        # loaded. When the gate is off no LSTM/LR computation runs.
+        if shadow_enabled:
+            try:
+                if lstm_predictor.is_loaded:
+                    shadow_levels = lstm_predictor.forecast_horizon(
+                        recent_rows, pump_state=int(row.get("pump_status") or 0),
+                        steps=6)
+                    if shadow_levels:
+                        shadow_forecast = {
+                            "status": "available_shadow",
+                            "method": "lstm_onnx_shadow_research",
+                            "is_live_forecast": False,
+                            "predicted_levels": [
+                                round(clamp_level(v), 2) for v in shadow_levels],
+                            "note": "Research only: LSTM failed vs persistence "
+                                    "on domestic data; not the live forecast.",
+                        }
+                elif lr_model:
                     state = {
-                        "water_level": level,
+                        "water_level": current_level,
                         "tds":         current_tds,
                         "turbidity":   current_turb,
                         "temperature": current_temp,
-                        "pump_status": pump_state,
+                        "pump_status": int(row.get("pump_status") or 0),
                     }
-                    feats = build_lr_features(state)
-                    pred  = float(lr_model.predict(feats)[0])
-                    level = max(0.0, min(100.0, pred))
-                    quality = max(0, min(100, 100 - (current_tds / 10) - (current_turb * 3)))
-                    out.append({
-                        "step":            h,
-                        "timestamp":       (base_time + timedelta(seconds=h * STEP_SECONDS)).isoformat(),
-                        "predicted_level": round(max(0.0, min(100.0, float(level))), 2),
-                        "pump_assumed":    pump_state,
-                        "quality_score":   round(quality, 1),
-                    })
-            return out
+                    shadow_forecast = {
+                        "status": "available_shadow",
+                        "method": "linear_regression_shadow_research",
+                        "is_live_forecast": False,
+                        "predicted_level": round(
+                            clamp_level(float(lr_model.predict(
+                                build_lr_features(state))[0])), 2),
+                        "note": "Research only: LR skill -53.31 vs persistence "
+                                "on domestic data; not the live forecast.",
+                    }
+            except Exception as e:
+                logger.warning(f"Shadow forecast failed (ignored): {e}")
+                shadow_forecast = {"status": "unavailable",
+                                   "is_live_forecast": False}
 
-        pump_on_forecast  = _run_forecast(pump_state=1)
-        pump_off_forecast = _run_forecast(pump_state=0)
-
-        # Depletion estimate: pump-OFF scenario (tank drains), from the
-        # forecast's own horizon trend — see _forecast_depletion.
-        usage_rate_per_hour, hours_until_empty = _forecast_depletion(
-            pump_off_forecast, current_level, STEP_SECONDS
-        )
-
-        # Recommended pump-ON time: 2 hours before empty
-        recommended_pump_time = None
-        if hours_until_empty is not None and hours_until_empty > 2:
-            trigger_dt = base_time + timedelta(hours=hours_until_empty - 2)
-            recommended_pump_time = trigger_dt.strftime("%H:%M")
-
-        # Fill duration: space left to the 85% hardware cutoff (the
-        # live pump limit, not the 95% thesis design target) / 2.2%/min.
+        # Fill duration heuristic (unchanged): space to 85% cutoff / 2.2%/min.
         space_to_fill = max(0, 85 - current_level)
         estimated_fill_minutes = round(space_to_fill / 2.2) if space_to_fill > 0 else 0
 
-        # Risk / confidence. These are heuristic risk confidences for the
-        # risk band, NOT calibrated probabilities — never present them as
-        # a measured model confidence.
+        # Heuristic risk band, NOT a calibrated probability.
         if anomaly_detected:
             risk_level, confidence = "High", 88
-        elif hours_until_empty is not None and hours_until_empty < 6:
-            risk_level, confidence = "Medium", 91
         else:
             risk_level, confidence = "Low", 94
 
@@ -1602,14 +1768,28 @@ def predictions():
         return jsonify({
             "data_available":  True,
             "ml_online":       True,
+            "forecast_online": True,
+            "shadow_ml_online": bool(lstm_predictor.is_loaded or lr_model),
+            "forecast_method": "damped_persistence",
+            "forecast_k":      DAMPED_PERSISTENCE_K,
+            "forecast_is_live": forecast_is_live,
+            "forecast_status": "live" if forecast_is_live else "stale_not_live",
+            "next_step_forecast": {
+                "method": "damped_persistence",
+                "k": DAMPED_PERSISTENCE_K,
+                "horizon_seconds": FORECAST_STEP_SECONDS,
+                "predicted_level": round(next_level, 2),
+                "timestamp": forecast_ts.isoformat(),
+                "is_live": forecast_is_live,
+            },
+            "shadow_forecast": shadow_forecast,
+            "shadow_forecast_enabled": shadow_enabled,
+            "shadow_forecast_status": shadow_forecast["status"],
 
             "anomaly_detected":   anomaly_detected,
-            "anomaly_score":      round(anomaly_score, 4),
-            # Envelope flag is the deployed anomaly decision; the IF score
-            # is a separate raw model output (negative = outlier side) and
-            # is NEVER a confidence. anomaly_confidence is the risk
-            # confidence above when an anomaly is detected, else None —
-            # never 0 alongside detected=true.
+            "anomaly_score":      round(anomaly_score, 4) if anomaly_score is not None else None,
+            "anomaly_score_status": anomaly_score_status,
+            "isolation_forest_status": if_status,
             "envelope_flag":      int(anomaly_detected),
             "anomaly_confidence": confidence if anomaly_detected else None,
             "current_prediction": "Anomaly" if anomaly_detected else "Normal",
@@ -1622,6 +1802,7 @@ def predictions():
             "hours_until_empty":   hours_until_empty,
             "tank_empty_in_hours": hours_until_empty,
             "usage_rate_per_hour": usage_rate_per_hour,
+            "depletion_estimate_status": "unavailable_next_step_forecast_only",
 
             "recommended_pump_time":           recommended_pump_time,
             "estimated_fill_duration_minutes": estimated_fill_minutes,
@@ -1632,39 +1813,38 @@ def predictions():
             "quality_score_type": "heuristic",
             "fill_target_level_pct": 85,
             "reading_id": row.get("id"),
-            "reading_timestamp": row["timestamp"].isoformat()
-                if row.get("timestamp") else None,
-            "reading_age_seconds": row.get("reading_age_seconds"),
-            "stale": bool(row.get("reading_age_seconds") is not None
-                          and row["reading_age_seconds"] > 120),
+            "reading_timestamp": reading_ts.isoformat()
+                if isinstance(reading_ts, datetime) else None,
+            "reading_age_seconds": reading_age,
+            "stale": stale,
 
-            "prediction_model_name": "LSTM Neural Network (ONNX Runtime)" if lstm_predictor.is_loaded else "Linear Regression",
-            "forecast_model_name":   "LSTM Neural Network (ONNX Runtime)" if lstm_predictor.is_loaded else "Linear Regression",
+            "prediction_model_name": "Damped Persistence (k=0.70)",
+            "forecast_model_name":   "Damped Persistence (k=0.70)",
 
             "model_metrics": {
-                "mae":                  round(lstm_predictor.metrics.get("mae"), 3) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("mae") is not None) else None,
-                "mae_hours":            round(lstm_predictor.metrics.get("mae"), 3) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("mae") is not None) else None,
-                "rmse":                 round(lstm_predictor.metrics.get("rmse"), 3) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("rmse") is not None) else None,
-                "r2_score":             round(lstm_predictor.metrics.get("r2"), 4) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("r2") is not None) else None,
-                "f1_score":             round(lstm_predictor.metrics.get("f1"), 3) if (lstm_predictor.is_loaded and lstm_predictor.metrics.get("f1") is not None) else None,
-                "model_version":        "AquaFlow-LSTM-v2 (Hardware Trained)" if lstm_predictor.is_loaded else "baseline-v1",
-                "training_data_source": "Production database: TiDB Cloud. LSTM trained on the legacy Sep 28-30 training file (9,594 readings); that file is not current production data." if lstm_predictor.is_loaded else None,
-                "metrics_provenance": "Legacy Sep 28-30 training-file score; not a current multi-seed evaluation (audit A-01). R2 is reported as R2 only.",
+                "mae":                  None,
+                "mae_hours":            None,
+                "rmse":                 0.217,
+                "r2_score":             None,
+                "f1_score":             None,
+                "skill_vs_persistence": 0.584,
+                "model_version":        "damped-persistence-k0.70",
+                "training_data_source": "Audited ML pack 2026-12-25: Sep 28-30 domestic export (9,594 readings, mixed-era/partly formula-derived); k selected on validation, held-out sessions 4-6.",
+                "metrics_provenance": "Next-step (~9 s) held-out RMSE 0.217 level points, skill +0.584 vs persistence. LSTM/LR shadow metrics are legacy/research and not quoted as live claims.",
             },
 
-            "forecast":             pump_on_forecast if int(row.get("pump_status") or 0) == 1 else pump_off_forecast,
+            "forecast":             live_forecast,
             "pump_on_forecast":     pump_on_forecast,
             "pump_off_forecast":    pump_off_forecast,
-            # A-02 (2026-10-27): the forecast is 6 steps x 9 s = ~54 s,
-            # NOT 24 hours. quality_forecast_54s is the correct name;
-            # quality_forecast_24h is kept as a deprecated alias only.
-            "forecast_step_seconds": STEP_SECONDS,
-            "forecast_horizon_seconds": 6 * STEP_SECONDS,
-            "forecast_horizon_label": "6 steps (~54 seconds at 9 s cadence)",
-            "quality_forecast_54s": pump_on_forecast if int(row.get("pump_status") or 0) == 1 else pump_off_forecast,
-            "quality_forecast_24h": pump_on_forecast if int(row.get("pump_status") or 0) == 1 else pump_off_forecast,
+            "forecast_step_seconds": FORECAST_STEP_SECONDS,
+            "forecast_horizon_seconds": FORECAST_STEP_SECONDS,
+            "forecast_horizon_label": "next step (~9 seconds at 9 s cadence)",
+            # Deprecated aliases kept for existing consumers; values are
+            # now the next-step forecast, not 54 s / 24 h forecasts.
+            "quality_forecast_54s": live_forecast,
+            "quality_forecast_24h": live_forecast,
 
-            "updated": base_time.isoformat(),
+            "updated": datetime.utcnow().isoformat(),
         })
 
     except Exception as e:
@@ -1712,12 +1892,21 @@ def dashboard():
             latest["weak_label"] = label
             latest["fault_rule_match"] = rule_match
 
+        shadow_enabled = shadow_forecast_enabled()
         return jsonify({
             "latest": latest,
             "anomalies_24h": anomalies_24h,
             "total_readings": total,
-            "ml_online": (lstm_predictor.is_loaded or lr_model is not None) and iso_model is not None and scaler is not None,
+            "ml_online": True,
+            "forecast_method": "damped_persistence",
+            "forecast_online": True,
+            "shadow_ml_online": bool(lstm_predictor.is_loaded or lr_model),
+            "shadow_forecast_enabled": shadow_enabled,
+            "shadow_forecast_status": ("enabled_shadow_research"
+                                       if shadow_enabled else "disabled"),
+            "isolation_forest_status": isolation_forest_status(iso_model, scaler),
             "lstm_online": lstm_predictor.is_loaded,
+            "lstm_role": "shadow_research_not_live",
             "db_connected": True,
             "temperature_enabled": True,
             "flow_rate_removed": True,

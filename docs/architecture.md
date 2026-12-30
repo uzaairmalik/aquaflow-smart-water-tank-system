@@ -65,13 +65,12 @@ The system follows a four-tier design (see
 
 ## Forecasting
 
-The backend forecast endpoint serves an ONNX LSTM model with a
-Linear Regression fallback (HTTP 503 when model artifacts are
-absent). Offline evaluation found a retrained two-layer LSTM
-unstable on this dataset and damped persistence the strongest
-short-horizon benchmark; that benchmark is not implemented in the
-backend and is reported as an offline result only. Forecasts are
-advisory; pump control uses threshold/safety rules, never ML.
+The live forecast is damped persistence (k = 0.70, next step),
+implemented in the backend without model files. LSTM/Linear
+Regression are shadow/research only when artifacts are present;
+Isolation Forest is shadow/log-only with explicit unavailable
+status when missing. Pump control uses threshold/safety rules,
+never ML.
 Forecast quality is reported as RMSE and skill score, never as an
 "accuracy percentage". See the ML section of the repository for the
 training pack and honest results.

@@ -15,8 +15,8 @@
    when the ESP32 acknowledgement returns.
 5. Alerts page lists threshold alerts (high TDS, high turbidity,
    anomaly). History page shows past readings and command history.
-   Predictions page shows the backend forecast (ONNX LSTM with
-   Linear Regression fallback), labelled
+   Predictions page shows the next-step damped-persistence
+   forecast (k = 0.70), labelled
    as a baseline forecast.
 
 ## Mobile application

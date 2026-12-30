@@ -1100,7 +1100,7 @@
                 <span class="legend-item" id="dashForecastLegendItem"><span class="legend-box-fc"></span> Smart Forecast</span>
             </div>
             <div class="chart-container" style="position: relative; height: 260px; width: 100%;">
-                <canvas id="dashForecastChart" role="img" aria-label="Chart of past water levels with the six-step smart forecast"></canvas>
+                <canvas id="dashForecastChart" role="img" aria-label="Chart of past water levels with the next-step damped-persistence forecast"></canvas>
             </div>
         </section>
 
@@ -1142,7 +1142,7 @@
                 </div>
                 <div class="fc-spec-box">
                     <small>Model</small>
-                    <strong style="color: #34d399;">LSTM</strong>
+                    <strong style="color: #34d399;">Damped persistence</strong>
                     <span class="fc-spec-note">ONNX Runtime</span>
                 </div>
             </div>
@@ -1158,7 +1158,7 @@
                 <span id="dashAnomalySignalBadge" style="background: rgba(148, 163, 184, 0.15); border: 1px solid rgba(148, 163, 184, 0.35); color: #94a3b8; padding: 4px 12px; border-radius: 9999px; font-weight: 700; font-size: 0.76rem;">Status: —</span>
             </div>
             <p class="anomaly-explainer" style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0 0 12px 0; line-height: 1.5;">
-                Badge: safety envelope (TDS &le; 450 ppm, turbidity &lt; 5 NTU, temp &le; 45 &deg;C, level 20&ndash;85%). Chart: Isolation Forest score (illustrative demo).
+                <span id="dashAnomalyChartNote">Badge: safety envelope (TDS &le; 450 ppm, turbidity &lt; 5 NTU, temp &le; 45 &deg;C, level 20&ndash;85%). Chart: recorded Isolation Forest shadow scores only — nothing illustrative is plotted.</span>
             </p>
             <div id="dashKnownFaultLine" style="display:none;">
                 Known fault (labeled): <span id="dashKnownFaultText"></span>
@@ -1169,7 +1169,7 @@
                 <span class="legend-item"><span class="legend-box-fc" style="background: #f87171; border-top: 1px dashed #f87171;"></span> Alert Line</span>
             </div>
             <div class="chart-container" style="position: relative; height: 230px; width: 100%;">
-                <canvas id="dashAnomalySignalChart" role="img" aria-label="Chart of Isolation Forest health score against the alert line"></canvas>
+                <canvas id="dashAnomalySignalChart" role="img" aria-label="Chart of recorded Isolation Forest shadow scores against the cutoff"></canvas>
             </div>
         </section>
 

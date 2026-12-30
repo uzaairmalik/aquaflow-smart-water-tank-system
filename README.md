@@ -87,8 +87,8 @@ ESP32 + sensors ──HTTPS + device key, 15 s──▶ Flask backend API ──
 Web dashboard (Flask, Azure) ────────────────────────┤
 Flutter app (Firebase Auth/Firestore, FCM) ──────────┘
 Backend ──▶ Firebase Cloud Messaging (dispatch to registered tokens)
-ML: offline training/evaluation in ml/; backend forecasting as
-    implemented in code (ONNX LSTM → Linear Regression fallback)
+ML: offline training/evaluation in ml/; live backend forecast is
+    damped persistence (k=0.70, next-step); LSTM/LR shadow/research only
 ```
 
 Further diagrams, verified against the files in this repository:
@@ -142,12 +142,11 @@ production database is TiDB Cloud; Aiven MySQL was used historically.
 - Dashboard, history, alerts, predictions and FCM token-registration
   endpoints. See [`backend/README.md`](backend/README.md) and
   [`docs/api-reference.md`](docs/api-reference.md).
-- **Model artifacts:** `lstm_predictor.py` and pinned dependencies
-  (including `onnxruntime`) are included; the binary artifacts under
-  `backend/models/` (ONNX + pickles, ~3.6 MB) are added separately —
-  see [`backend/models/README.md`](backend/models/README.md). Until
-  they are present a fresh clone starts with ML reported offline and
-  the predictions endpoint returns HTTP 503.
+- **Live forecast:** damped persistence (k = 0.70, next step ~9 s),
+  implemented in `backend/app.py` with no model files required.
+  LSTM/Linear Regression artifacts, when present under
+  `backend/models/`, run only as clearly labelled shadow/research
+  forecasts (`is_live_forecast: false`).
 
 ### Web dashboard — [`web/`](web/)
 
@@ -327,27 +326,24 @@ found**, and **what is not claimed**.
 
 ### Forecasting as implemented in the backend
 
-The backend forecasting path, as written in `backend/app.py`, is:
+The live forecaster is **damped persistence** with k = 0.70:
+`forecast = level + 0.70 × (level − previous level)`, one next step
+(~9 s), using the previous reading only within the same session
+(gap ≤ 60 s); otherwise plain persistence. It needs no model files,
+so a fresh clone serves predictions immediately. Readings older
+than 120 s are labelled stale (`forecast_is_live: false`) and never
+presented as live. Depletion estimates are reported as unavailable
+rather than extrapolated from a next-step forecast.
 
-1. **ONNX LSTM first** — when `lstm_predictor.py` and the model
-   artifacts in `models/` are present, ingest and
-   `GET /api/predictions` use the LSTM (a 6-step, roughly 54-second
-   rollout with pump-ON/OFF scenarios).
-2. **Linear Regression fallback** — if the LSTM is unavailable but the
-   scikit-learn artifacts are present, the Linear Regression model is
-   used.
-3. **HTTP 503 otherwise** — if no model artifacts are present, the
-   predictions endpoint reports the models as offline. That is the
-   state of a fresh clone of this repository snapshot, because the
-   model files are not included here (see limitations).
-
-There is **no damped-persistence implementation in the backend code**.
-Damped persistence is an offline benchmark result (below), not the live
-forecaster, and this README does not claim otherwise. Reconciling the
-deployed forecasting behaviour with the offline evidence — either by
-shipping the model artifacts with this repository or by changing the
-backend to serve the benchmark forecaster — is an open item recorded in
-[`SUBMISSION_CHECKLIST.md`](SUBMISSION_CHECKLIST.md).
+This matches the offline evidence: damped persistence skill +0.584
+(RMSE 0.217) on held-out domestic sessions, where Linear Regression
+(skill −53.31) and the LSTM (unstable) failed. The ONNX LSTM and
+Linear Regression models are retained only as **shadow/research**
+forecasts when their artifacts are present; they never own the
+live forecast, stored `predicted_level`, or pump decisions.
+Isolation Forest anomaly scoring is likewise shadow/log-only, and
+when its artifact is missing the API reports `anomaly_score: null`
+with an explicit unavailable status instead of a silent zero.
 
 ### Offline results (domestic data, held-out sessions)
 
@@ -458,15 +454,12 @@ Abbottabad Campus.
 - **September training data is mixed-era.** The ML dataset mixes
   recording eras and includes formula-derived values; it is not fully
   real sensor data (see the ML summary and `ml/data/README.md`).
-- **Model artifacts.** Binary model files under `backend/models/`
-  are added separately (see `backend/models/README.md`); until then
-  predictions return 503 from a fresh clone. This is an open item in
-  [`SUBMISSION_CHECKLIST.md`](SUBMISSION_CHECKLIST.md).
-- **Forecasting wording vs code.** Earlier project documents described
-  damped persistence as the live forecaster; the backend code implements
-  ONNX LSTM → Linear Regression → 503 with no damped persistence. This
-  README describes the code as implemented, and the discrepancy is
-  recorded as an open reconciliation item rather than papered over.
+- **Shadow model artifacts.** Binary LSTM/LR/Isolation Forest files
+  under `backend/models/` are optional shadow/research artifacts
+  (see `backend/models/README.md`); the live damped-persistence
+  forecast does not need them. Historical `predicted_level` rows
+  before the damped-persistence changeover are LSTM/LR/formula-era
+  values and are not directly comparable.
 - **Firmware verification.** The shipped sketch reads turbidity on
   GPIO 35 with the team's bench calibration constants, aligns
   auto-OFF with the 85% envelope, locks manual OFF against auto-ON,

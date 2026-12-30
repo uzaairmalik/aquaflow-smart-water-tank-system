@@ -254,7 +254,11 @@ _last_good_predictions = {"payload": None, "stored_at": None}
 # quality.js, history.js, predictions.js, showcase): level 45.4%,
 # TDS 519 ppm, turbidity 6.30 NTU, temp 23.3 C, pump OFF, envelope
 # flag 1; forecast step +1 = 44.8%, step +6 = 44.5%, steps +2..+5 not
-# stored (null, never interpolated), R2 = 0.9982. The timestamp is
+# stored (null, never interpolated), R2 = 0.9982. This forecast is a
+# HISTORICAL Oct LSTM snapshot, retained only as the labelled last-known
+# fallback: it is NOT the current method. The live forecast is 1-step
+# damped persistence (k=0.70, ~9 s); no y(t-1) is stored for the canonical
+# reading, so no honest damped value can be recomputed for it here. The timestamp is
 # 12:50:46 PKT so the synthetic-alert dismissal key stays
 # "tds-high@2026-10-08T12:50:46", matching keys already persisted in
 # browsers/backend - changing it would resurrect dismissed alerts.
@@ -313,8 +317,9 @@ def _canonical_predictions_payload(backend_reachable=False):
     ]
     metrics = {
         'mae_hours': None, 'mae': None, 'rmse': None,
+        'skill_vs_persistence': None,
         'r2_score': CANONICAL_R2_SCORE,
-        'model_version': 'pytorch-lstm-v2',
+        'model_version': 'historical-oct-lstm-snapshot',
         'training_data_source': 'September 2026 tank export (9,594 rows)',
     }
     return {
@@ -329,7 +334,16 @@ def _canonical_predictions_payload(backend_reachable=False):
         'usage_rate_per_hour': None,
         'quality_forecast_24h': forecast,
         'quality_forecast_54s': forecast,
-        'forecast_horizon_label': '6 steps (~54 seconds at 9 s cadence)',
+        'forecast_horizon_label': 'historical 6-step LSTM snapshot (08 Oct 2026, not live; current method is next-step damped persistence)',
+        'forecast_is_live': False,
+        'forecast_status': 'historical_snapshot_not_live',
+        'forecast_method': 'historical_lstm_snapshot',
+        'forecast_k': None,
+        'next_step_forecast': None,
+        'anomaly_score_status': 'unavailable_historical_snapshot',
+        'isolation_forest_status': 'unavailable_historical_snapshot',
+        'depletion_estimate_status': 'unavailable_historical_snapshot',
+        'shadow_forecast': None,
         'forecast': forecast,
         'current_level': 45.4,
         'current_temperature': 23.3,
@@ -342,11 +356,13 @@ def _canonical_predictions_payload(backend_reachable=False):
         'confidence': None,
         'model_metrics': metrics,
         'prediction_model': {
-            'name': 'PyTorch LSTM (2-Layer)', 'online': False,
+            'name': 'Historical Oct LSTM snapshot (not deployed)', 'online': False,
+            'status': 'historical_snapshot_not_live',
             'confidence': None, 'metrics': metrics,
         },
         'anomaly_model': {
-            'name': 'Isolation Forest', 'online': False,
+            'name': 'Isolation Forest (shadow)', 'online': False,
+            'status': 'unavailable_historical_snapshot',
             'detected': True, 'confidence': None,
             'details': 'Envelope flag on the last known reading',
             'metrics': {'f1_score': None, 'precision': None, 'recall': None},
@@ -901,12 +917,63 @@ def normalized_sensor_payload(reading):
     }
 
 
+def assess_water_quality(tds, turbidity, temperature=None, fault_flags=None):
+    """Honest WQI estimate: sensor faults suppress the score entirely.
+
+    TDS exactly 0 ppm on this node is the observed fault signature
+    (17 Dec 2026 reading: TDS 0 + TDS/temp fault alerts, yet the old
+    formula painted 94 EXCELLENT). A faulted/missing input must never
+    produce an Excellent/Good score: score is None and the caller
+    renders an explicit sensor-fault state. Turbidity is an
+    uncalibrated/dummy-derived channel in the current firmware, so
+    every score carries that disclosure."""
+    faults = [str(f) for f in (fault_flags or []) if f]
+    if tds is not None and tds == 0:
+        faults.append('tds_zero_fault')
+    if temperature is not None and (temperature <= -100 or temperature >= 85):
+        faults.append('temperature_fault')
+    faults = sorted(set(faults))
+    disclosure = ('Estimate from TDS + turbidity only; turbidity channel is '
+                  'uncalibrated (dummy-derived in current firmware), so this '
+                  'is not a calibrated potability measurement.')
+    if faults:
+        return {'quality_score': None, 'quality_status': 'sensor_fault',
+                'sensor_faults': faults, 'quality_disclosure': disclosure}
+    if tds is None and turbidity is None:
+        return {'quality_score': None, 'quality_status': 'no_data',
+                'sensor_faults': [], 'quality_disclosure': disclosure}
+    wqi = 100
+    if tds is not None and tds > 300:
+        wqi -= min(35, ((tds - 300) / 500) * 35)
+    if turbidity is not None and turbidity > 0.5:
+        wqi -= min(30, (turbidity / 3.0) * 30)
+    return {'quality_score': max(10, min(100, round(wqi))),
+            'quality_status': 'estimate', 'sensor_faults': [],
+            'quality_disclosure': disclosure}
+
+
+def _reading_fault_flags(reading):
+    flags = []
+    if not isinstance(reading, dict):
+        return flags
+    raw = reading.get('sensor_faults') or reading.get('faults')
+    if isinstance(raw, (list, tuple)):
+        flags.extend(str(x) for x in raw if x)
+    elif isinstance(raw, str) and raw:
+        flags.append(raw)
+    if reading.get('weak_label') == 'fault_labeled' or reading.get('fault_rule_match'):
+        flags.append('fault_labeled_reading')
+    return flags
+
+
 def model_metrics_payload(source=None, demo=False):
     source = source or {}
     metrics = source.get('model_metrics') if isinstance(source.get('model_metrics'), dict) else source
     return {
         'mae_hours': metrics.get('mae_hours'),
+        'mae': metrics.get('mae'),
         'rmse': metrics.get('rmse'),
+        'skill_vs_persistence': metrics.get('skill_vs_persistence'),
         'r2_score': metrics.get('r2_score'),
         'model_version': metrics.get('model_version'),
         'last_trained': metrics.get('last_trained'),
@@ -963,13 +1030,15 @@ def prediction_metrics_payload(metrics):
     metrics = metrics or {}
     mae = metric_value(metrics, 'mae_hours', 'mae', 'mean_absolute_error', default=None)
     rmse = metric_value(metrics, 'rmse', 'root_mean_squared_error', default=None)
+    skill = metric_value(metrics, 'skill_vs_persistence', default=None)
     r2 = metric_value(metrics, 'r2_score', 'r2', default=None)
     return {
         'mae_hours': round(mae, 3) if mae is not None else None,
         'mae': round(mae, 3) if mae is not None else None,
         'rmse': round(rmse, 3) if rmse is not None else None,
+        'skill_vs_persistence': round(skill, 3) if skill is not None else None,
         'r2_score': round(r2, 4) if r2 is not None else None,
-        'model_version': first_present(metrics, 'model_version', 'version', default='pytorch-lstm-v2'),
+        'model_version': first_present(metrics, 'model_version', 'version', default='damped-persistence-k0.70'),
         'training_data_source': first_present(metrics, 'training_data_source', 'dataset', default=None),
     }
 
@@ -983,7 +1052,7 @@ def anomaly_metrics_payload(metrics):
         'f1_score': round(f1, 3) if f1 is not None else None,
         'precision': round(precision, 3) if precision is not None else None,
         'recall': round(recall, 3) if recall is not None else None,
-        'model_version': first_present(metrics, 'model_version', 'version', default='isolation-forest-v2'),
+        'model_version': first_present(metrics, 'model_version', 'version', default='isolation-forest-shadow'),
         'training_data_source': first_present(metrics, 'training_data_source', 'dataset', default=None),
     }
 
@@ -1115,11 +1184,12 @@ def overview():
         turbidity = normalized['turbidity_ntu'] or 0
         temperature = normalized['temperature_c'] or 0
         pump_state = normalized['pump_state']
-        # One shared WQI *estimate* (same formula as quality.js), labelled as estimate in UI.
-        _wqi = 100
-        if tds > 300: _wqi -= min(35, ((tds - 300) / 500) * 35)
-        if turbidity > 0.5: _wqi -= min(30, (turbidity / 3.0) * 30)
-        quality_score = max(10, min(100, round(_wqi)))
+        # One shared WQI *estimate*; sensor faults suppress it (never
+        # 94 EXCELLENT next to TDS 0 / fault alerts).
+        _quality = assess_water_quality(
+            normalized['tds_ppm'], normalized['turbidity_ntu'],
+            normalized['temperature_c'], _reading_fault_flags(latest))
+        quality_score = _quality['quality_score']
         is_anomaly = to_bool(first_present(latest, 'is_anomaly', 'anomaly_flag', default=False))
         raw_confidence = to_float(latest.get('confidence'), 0)
         confidence = round(raw_confidence * 100 if raw_confidence <= 1 else raw_confidence)
@@ -1127,7 +1197,8 @@ def overview():
         reading_age = parse_timestamp_age(timestamp)
         esp32_online = reading_age is not None and reading_age < 120
     else:
-        water_level = tds = turbidity = temperature = quality_score = 0
+        water_level = tds = turbidity = temperature = 0
+        quality_score = None
         pump_state = False
         is_anomaly = False
         confidence = 0
@@ -1809,21 +1880,33 @@ def api_current():
     database_online = bool(
         (backend_ok and latest is not None)
         or (health_data and health_data.get('db_connected')))
+    # ml_online = the live damped-persistence forecaster (always
+    # available, no model files). LSTM/IF presence is shadow status
+    # only and must not drive this flag (old health fallback keyed
+    # off lstm_loaded, so a missing ONNX file read as ML offline
+    # while the live forecast worked, and vice versa).
+    _dash = dashboard_data if isinstance(dashboard_data, dict) else {}
+    _health = health_data if isinstance(health_data, dict) else {}
     ml_online = bool(
-        (backend_ok and first_present(dashboard_data, 'ml_online', 'model_ready', default=False))
-        or (health_data and (health_data.get('models_loaded') or health_data.get('lstm_loaded'))))
+        first_present(_dash, 'forecast_online', 'ml_online', default=None)
+        if backend_ok else
+        first_present(_health, 'forecast_online', 'ml_online', default=None))
+    shadow_ml_online = bool(first_present(
+        _dash, 'shadow_ml_online', default=None)
+        or first_present(_health, 'shadow_ml_online', 'shadow_models_loaded',
+                         'models_loaded', default=False))
+    isolation_forest_status = first_present(
+        _dash, 'isolation_forest_status', default=None) or first_present(
+        _health, 'isolation_forest_status', default=None)
 
     if latest:
         sensors = normalized_sensor_payload(latest)
-        tds = sensors['tds_ppm']
-        turbidity = sensors['turbidity_ntu']
-        if tds is not None and turbidity is not None:
-            _wqi = 100
-            if tds > 300: _wqi -= min(35, ((tds - 300) / 500) * 35)
-            if turbidity > 0.5: _wqi -= min(30, (turbidity / 3.0) * 30)
-            sensors['quality_score'] = max(10, min(100, round(_wqi)))
-        else:
-            sensors['quality_score'] = None
+        _quality = assess_water_quality(
+            sensors['tds_ppm'], sensors['turbidity_ntu'],
+            sensors['temperature_c'], _reading_fault_flags(latest))
+        sensors['quality_score'] = _quality['quality_score']
+        sensors['quality_status'] = _quality['quality_status']
+        sensors['sensor_faults'] = _quality['sensor_faults']
         for key in ('water_level', 'turbidity_ntu', 'temperature_c'):
             if sensors[key] is not None:
                 sensors[key] = round(sensors[key], 1)
@@ -1848,6 +1931,18 @@ def api_current():
             'anomaly_flag': int(latest.get('anomaly_flag', 0)) if latest.get('anomaly_flag') is not None else None,
             'envelope_flag': int(latest.get('anomaly_flag', 0)) if latest.get('anomaly_flag') is not None else None,
             'anomaly_score': latest.get('anomaly_score'),
+            'anomaly_score_status': latest.get('anomaly_score_status') or (
+                'available_shadow' if latest.get('anomaly_score') is not None
+                else 'unavailable_or_not_reported'),
+            'isolation_forest_status': isolation_forest_status or (
+                'available_shadow' if latest.get('anomaly_score') is not None
+                else 'unavailable_or_not_reported'),
+            'quality_status': _quality['quality_status'],
+            'sensor_faults': _quality['sensor_faults'],
+            'quality_disclosure': _quality['quality_disclosure'],
+            'esp32_online': esp32_online,
+            'forecast_method': first_present(_dash, 'forecast_method', default=None),
+            'shadow_ml_online': shadow_ml_online,
             'anomaly_detected': bool(latest.get('anomaly_flag', 0)),
             'timestamp_pkt': to_pkt_iso(last_updated_str),
             'timezone': 'PKT (UTC+5)',
@@ -1878,6 +1973,8 @@ def api_current():
                 # Proven by the fresh dashboard payload, or by the
                 # health probe when only the dashboard call failed.
                 'ml_online': ml_online,
+                'shadow_ml_online': shadow_ml_online,
+                'isolation_forest_status': isolation_forest_status,
                 'using_simulation': False
             }
         })
@@ -1900,6 +1997,8 @@ def api_current():
             'database_online': database_online,
             'esp32_online': False,
             'ml_online': ml_online,
+            'shadow_ml_online': shadow_ml_online,
+            'isolation_forest_status': isolation_forest_status,
             'using_simulation': False
         }
     })
@@ -1978,7 +2077,19 @@ def api_history():
                 'weak_label': r.get('weak_label', 'unlabeled'),
                 'fault_rule_match': bool(r.get('fault_rule_match', False)),
                 'anomaly_flag': int(r.get('anomaly_flag', 0)) if r.get('anomaly_flag') is not None else None,
+                'anomaly_score': to_float(r.get('anomaly_score')),
+                'predicted_level': to_float(r.get('predicted_level')),
             })
+        # Duplicate timestamps (same reading exported twice) inflated
+        # counts/anomaly totals: keep one row per timestamp, the
+        # highest id (latest write), sorted ascending.
+        _by_ts = {}
+        for _row in readings:
+            _prev = _by_ts.get(_row['timestamp'])
+            if _prev is None or (_row.get('id') or 0) >= (_prev.get('id') or 0):
+                _by_ts[_row['timestamp']] = _row
+        _dupes_removed = len(readings) - len(_by_ts)
+        readings = [_by_ts[k] for k in sorted(_by_ts)]
             
         # Group readings by date (YYYY-MM-DD) to build daily summaries for bar charts
         daily_summaries = {}
@@ -2013,13 +2124,34 @@ def api_history():
                 'anomaly_count': sum(1 for dr in day_readings if dr['anomaly'])
             })
             
+        _anomaly_count = sum(1 for r in readings if r['anomaly'])
+        _last_ts = readings[-1]['timestamp'] if readings else None
+        _last_age = parse_timestamp_age(_last_ts)
+        _hist_stale = _last_age is None or _last_age >= 120
         _hist_payload = {
             'range': f'{days}d',
             'data_points': len(readings),
+            'duplicates_removed': _dupes_removed,
+            'anomaly_count': _anomaly_count,
+            'anomaly_rate': round(_anomaly_count / len(readings), 4) if readings else None,
+            'anomaly_rate_note': ('Envelope-flagged share of shown records '
+                                  '(outside 20-85% / TDS>450 / turbidity>=5 / '
+                                  'temp>45), not an Isolation Forest rate.'),
+            # Stored predicted_level mixes LSTM/LR/formula/damped eras,
+            # so a paired MAE over it would be meaningless: say so.
+            'forecast_mae': None,
+            'forecast_mae_status': 'not_available_mixed_provenance',
+            'forecast_mae_note': ('Forecast MAE not available: stored '
+                                  'predicted_level values mix model eras; '
+                                  'held-out next-step RMSE 0.217 / skill '
+                                  '+0.584 are reported on Predictions.'),
+            'stale': _hist_stale,
+            'last_reading_timestamp': _last_ts,
+            'last_reading_age_seconds': _last_age,
             'readings': readings[:2000],  # Full window: Predictions chips slice 6h/12h/24h from these rows (24h needs 1458 rows; backend query ~8 s at this size vs ~12 s at 5000)
             'daily_summary': daily_summary_list,
             'data_available': bool(readings),
-            'data_source': 'backend'
+            'data_source': 'stale' if _hist_stale else 'backend'
         }
         if _hist_extended:
             _hist_payload['window_extended_hours'] = 2160
@@ -2144,11 +2276,12 @@ def api_predictions():
         if fill_mins is None:
             current_level = to_float(first_present(pred, 'current_level', 'level_pct'))
             if current_level is not None:
-                space = max(0.0, 95.0 - current_level)
+                space = max(0.0, 85.0 - current_level)  # envelope full = 85%, not 95%
                 fill_mins = round(space / 2.2)  # 2.2 %/min fill rate
 
-        # A-02 (2026-10-27): backend now sends quality_forecast_54s
-        # (6 steps x 9 s); quality_forecast_24h is a deprecated alias.
+        # Backend sends quality_forecast_54s as a deprecated alias for
+        # the 1-step (~9 s) damped-persistence forecast;
+        # quality_forecast_24h is an older deprecated alias.
         forecast = first_present(
             pred, 'quality_forecast_54s', 'quality_forecast_24h', 'pump_on_forecast', 'forecast', default=[]
         )
@@ -2158,22 +2291,27 @@ def api_predictions():
         raw_metrics = pred.get('model_metrics') or {}
         mae   = to_float(raw_metrics.get('mae_hours') or raw_metrics.get('mae'))
         rmse  = to_float(raw_metrics.get('rmse'))
+        skill = to_float(raw_metrics.get('skill_vs_persistence'))
         r2    = to_float(raw_metrics.get('r2_score'))
 
         metrics = {
             'mae_hours':            round(mae, 3) if mae is not None else None,
             'mae':                  round(mae, 3) if mae is not None else None,
             'rmse':                 round(rmse, 3) if rmse is not None else None,
+            'skill_vs_persistence': round(skill, 3) if skill is not None else None,
             'r2_score':             round(r2, 4) if r2 is not None else None,
             'f1_score':             to_float(raw_metrics.get('f1_score')),
-            'model_version':        raw_metrics.get('model_version') or 'pytorch-lstm-v2',
+            'model_version':        raw_metrics.get('model_version') or 'damped-persistence-k0.70',
             'training_data_source': raw_metrics.get('training_data_source') or 'September 2026 tank export (9,594 rows)',
         }
         anomaly_details = first_present(pred, 'anomaly_message', 'anomaly_details', 'note')
         risk_level = first_present(pred, 'risk_level', default='High' if anomaly_detected else 'Low')
 
         _pred_payload = {
-            'generated_at':                    now_pkt().isoformat(),
+            # Backend generation time when sent; never stamp "now" on a
+            # stale forecast (filled from the reading time below).
+            'generated_at':                    to_pkt_iso(first_present(
+                pred, 'generated_at', 'forecast_generated_at', 'updated')),
             'timezone':                        'PKT (UTC+5)',
             'tank_empty_in_hours':             round(hours_until_empty, 1) if hours_until_empty is not None else None,
             'tank_empty_in_minutes':           round(hours_until_empty * 60) if hours_until_empty is not None else None,
@@ -2182,7 +2320,7 @@ def api_predictions():
             'usage_rate_per_hour':             to_float(first_present(pred, 'usage_rate_per_hour')),
             'quality_forecast_24h':            forecast,
             'quality_forecast_54s':            forecast,
-            'forecast_horizon_label':          pred.get('forecast_horizon_label', '6 steps (~54 seconds at 9 s cadence)'),
+            'forecast_horizon_label':          pred.get('forecast_horizon_label', 'next step (~9 seconds at 9 s cadence)'),
             'forecast':                        forecast,
             'current_level':                   to_float(first_present(pred, 'current_level')),
             'current_temperature':             to_float(first_present(pred, 'current_temperature', 'temperature_c')),
@@ -2195,22 +2333,38 @@ def api_predictions():
             'confidence':                      display_confidence,
             'model_metrics':                   prediction_metrics,
             'prediction_model': {
-                'name': first_present(pred, 'prediction_model_name', 'forecast_model_name', default='PyTorch LSTM (2-Layer)'),
-                'online': True,
+                'name': first_present(pred, 'prediction_model_name', 'forecast_model_name', default='Damped Persistence (k=0.70)'),
+                'online': pred.get('forecast_is_live') is not False,
+                'status': pred.get('forecast_status'),
                 'confidence': prediction_confidence,
                 'metrics': prediction_metrics,
             },
             'anomaly_model': {
-                'name': first_present(pred, 'anomaly_model_name', default='Isolation Forest'),
-                'online': True,
+                'name': first_present(pred, 'anomaly_model_name', default='Isolation Forest (shadow)'),
+                # Truthful IF availability: a null shadow score (IF
+                # unavailable) must not render as an online model.
+                'online': anomaly_score is not None,
+                'status': pred.get('isolation_forest_status') or pred.get('anomaly_score_status'),
                 'detected': anomaly_detected,
                 'confidence': anomaly_confidence,
                 'details': anomaly_details,
                 'metrics': anomaly_metrics,
             },
             'data_available':                  True,
-            'ml_online':                       True,
+            'ml_online':                       pred.get('forecast_is_live') is not False,
             'data_source':                     'backend',
+            # Damped-persistence contract passthrough (backend truth;
+            # forecast_k present only when the backend sends it).
+            'forecast_is_live':                pred.get('forecast_is_live'),
+            'forecast_status':                 pred.get('forecast_status'),
+            'forecast_method':                 pred.get('forecast_method'),
+            'forecast_k':                      pred.get('forecast_k'),
+            'next_step_forecast':              pred.get('next_step_forecast'),
+            'anomaly_score_status':            pred.get('anomaly_score_status'),
+            'isolation_forest_status':         pred.get('isolation_forest_status'),
+            'depletion_estimate_status':       pred.get('depletion_estimate_status'),
+            'shadow_forecast':                 pred.get('shadow_forecast'),
+            'stale':                           pred.get('stale'),
         }
         # Bug 5: a reachable backend re-running the rollout on the
         # stale 08 Oct 2026 reading produced a different final step
@@ -2233,10 +2387,39 @@ def api_predictions():
             latest = None
         latest_ts = first_present(latest, 'timestamp', 'created_at', 'recorded_at') if latest else None
         latest_age = parse_timestamp_age(latest_ts)
+        # Single current level: Dashboard and Predictions must show the
+        # same latest reading. The backend forecast input is kept as
+        # forecast_input_level; if it differs (e.g. Oct forecast input
+        # 45.4% vs Dec latest 89.5%) that is labelled, never presented
+        # as two contradictory "current" values.
+        _forecast_input_level = _pred_payload.get('current_level')
+        _latest_level = (normalized_sensor_payload(latest)['water_level']
+                         if latest else None)
+        _pred_payload['forecast_input_level'] = _forecast_input_level
+        _pred_payload['forecast_input_timestamp'] = to_pkt_iso(first_present(
+            pred, 'reading_timestamp', 'last_reading_timestamp', 'timestamp'))
+        if _latest_level is not None:
+            _pred_payload['current_level'] = round(_latest_level, 1)
+            _pred_payload['current_level_source'] = 'latest_reading'
+        else:
+            _pred_payload['current_level_source'] = 'forecast_input_only'
+        _pred_payload['level_mismatch'] = bool(
+            _latest_level is not None and _forecast_input_level is not None
+            and abs(_latest_level - _forecast_input_level) > 0.1)
+        if _pred_payload['level_mismatch']:
+            _pred_payload['level_mismatch_note'] = (
+                'Forecast was computed from an older reading '
+                f"({_forecast_input_level:.1f}%), not the latest "
+                f"reading ({_latest_level:.1f}%).")
+        _pred_payload['last_reading_age_seconds'] = latest_age
+        _pred_payload['esp32_online'] = bool(
+            latest_age is not None and latest_age < 120)
+        if not _pred_payload.get('generated_at'):
+            _pred_payload['generated_at'] = to_pkt_iso(latest_ts)
         canonical_match = _is_canonical_reading(latest) or (
             latest is None
-            and _pred_payload['current_level'] is not None
-            and abs(_pred_payload['current_level'] - 45.4) < 0.05
+            and _forecast_input_level is not None
+            and abs(_forecast_input_level - 45.4) < 0.05
             and _pred_payload['current_temperature'] is not None
             and abs(_pred_payload['current_temperature'] - 23.3) < 0.05
         )
@@ -2245,21 +2428,33 @@ def api_predictions():
             _last_good_predictions["payload"] = _canonical
             _last_good_predictions["stored_at"] = time.monotonic()
             return jsonify(_canonical)
-        if latest_age is not None and latest_age >= 120:
-            # Backend awake, sensor stale: same rollout every load
+        # Backend stale truth is authoritative even when the separate
+        # dashboard fetch failed (latest_age unknown): never label a
+        # backend stale / not-live forecast as live.
+        backend_stale = pred.get('stale') is True or pred.get('forecast_is_live') is False
+        if backend_stale or (latest_age is not None and latest_age >= 120):
+            # Backend awake, sensor stale: same forecast every load
             # (stored as last-good below), but labelled stale with the
             # reading date - never a fresh-looking snapshot.
             _pred_payload['data_source'] = 'stale'
             _pred_payload['stale'] = True
+            _pred_payload['forecast_is_live'] = False
+            _pred_payload['forecast_status'] = (
+                pred.get('forecast_status') if backend_stale and pred.get('forecast_status')
+                else 'stale_not_live')
             _pred_payload['backend_reachable'] = True
             _pred_payload['ml_online'] = False
+            _pred_payload['forecast_online'] = bool(forecast)
             _pred_payload['prediction_model']['online'] = False
-            _pred_payload['anomaly_model']['online'] = False
+            _pred_payload['anomaly_model']['online'] = anomaly_score is not None
             _pred_payload['last_reading_timestamp'] = to_pkt_iso(latest_ts)
             _pred_payload['last_reading_date'] = None
             _pred_payload['canonical_last_known'] = False
         else:
             _pred_payload['stale'] = False
+            _pred_payload['forecast_online'] = bool(forecast)
+            _pred_payload['forecast_is_live'] = True
+            _pred_payload['forecast_status'] = pred.get('forecast_status') or 'live'
             _pred_payload['backend_reachable'] = True
             _pred_payload['canonical_last_known'] = False
             _pred_payload['last_reading_timestamp'] = to_pkt_iso(latest_ts)
@@ -2275,7 +2470,8 @@ def api_predictions():
     # reachability flags flip, so the page labels it last-known and
     # keeps retrying instead of blanking the forecast cards. With no
     # last-good copy on this worker, serve the pinned canonical
-    # forecast (44.5% at step +6, 08 Oct 2026) - never the empty
+    # historical snapshot (44.5% at step +6, 08 Oct 2026, labelled
+    # not live) - never the empty
     # offline shape that rendered as dashes on some loads only.
     if _lg_pred_fresh:
         _stale_pred = dict(_last_good_predictions["payload"])
@@ -2289,14 +2485,21 @@ def api_predictions():
             return jsonify(_canonical_predictions_payload(backend_reachable=False))
         _stale_pred["data_source"] = "stale"
         _stale_pred["stale"] = True
+        _stale_pred["forecast_is_live"] = False
+        if _stale_pred.get('canonical_last_known') is not True:
+            _stale_pred["forecast_status"] = "stale_not_live"
         _stale_pred["backend_reachable"] = False
         _stale_pred["ml_online"] = False
         if isinstance(_stale_pred.get('prediction_model'), dict):
             _stale_pred['prediction_model'] = dict(
-                _stale_pred['prediction_model'], online=False)
+                _stale_pred['prediction_model'], online=False,
+                status=_stale_pred.get('forecast_status'))
         if isinstance(_stale_pred.get('anomaly_model'), dict):
             _stale_pred['anomaly_model'] = dict(
-                _stale_pred['anomaly_model'], online=False)
+                _stale_pred['anomaly_model'], online=False,
+                status=(_stale_pred['anomaly_model'].get('status')
+                        or _stale_pred.get('isolation_forest_status')
+                        or 'unavailable_stale'))
         _stale_pred["connection_error"] = _backend_health.get('last_error')
         return jsonify(_stale_pred)
     return jsonify(_canonical_predictions_payload(backend_reachable=False))
@@ -2352,6 +2555,8 @@ def api_command():
     rejected = bool(backend_res and backend_res.get('_http_status') == 409)
     return jsonify({
         'success': success,
+        'device_confirmed': False,
+        'ack_status': 'relay_not_confirmed',
         'message': (
             backend_res.get('message', f'Pump {command} command sent')
             if success or rejected
@@ -2468,8 +2673,28 @@ def _alert_sort_key(alert):
     return str(ts or '')
 
 
+def _alert_summary(alerts):
+    by_severity, by_type = {}, {}
+    stamps = []
+    for a in alerts or []:
+        if not isinstance(a, dict):
+            continue
+        by_severity[str(a.get('severity') or 'info')] = by_severity.get(str(a.get('severity') or 'info'), 0) + 1
+        by_type[str(a.get('type') or 'system')] = by_type.get(str(a.get('type') or 'system'), 0) + 1
+        age = parse_timestamp_age(a.get('timestamp'))
+        if age is not None:
+            stamps.append(age)
+    return {
+        'by_severity': by_severity, 'by_type': by_type,
+        'unread': sum(1 for a in alerts if isinstance(a, dict) and not a.get('read')),
+        'oldest_age_seconds': max(stamps) if stamps else None,
+        'newest_age_seconds': min(stamps) if stamps else None,
+    }
+
+
 def _json_ready_alert(alert):
     item = dict(alert)
+    item['age_seconds'] = parse_timestamp_age(item.get('timestamp'))
     if 'timestamp' in item and item['timestamp']:
         item['timestamp'] = to_pkt_iso(item['timestamp'])
         # Defect 21: never serve a future timestamp. A backend timestamp
@@ -2522,7 +2747,7 @@ def api_alerts():
             'data_source': 'backend',
             'stale': False,
             'backend_reachable': True,
-            'last_reading_date': CANONICAL_LAST_READING_DATE,
+            'last_reading_date': None,
         }
         _last_good_alerts["payload"] = shared_payload
         _last_good_alerts["stored_at"] = time.monotonic()
@@ -2532,6 +2757,7 @@ def api_alerts():
             'alerts': [_json_ready_alert(a) for a in visible],
             'total': len(visible),
             'unread': sum(1 for a in visible if not a.get('read')),
+            'summary': _alert_summary(visible),
         })
 
     # Backend unreachable: serve the last real alerts as stale (never
@@ -2554,6 +2780,7 @@ def api_alerts():
         stale['alerts'] = [_json_ready_alert(a) for a in stale_alerts]
         stale['total'] = len(stale_alerts)
         stale['unread'] = sum(1 for a in stale_alerts if not a.get('read'))
+        stale['summary'] = _alert_summary(stale_alerts)
         stale['connection_error'] = _backend_health.get('last_error')
         return jsonify(stale)
 
@@ -2573,6 +2800,7 @@ def api_alerts():
         'backend_reachable': False,
         'canonical_last_known': True,
         'last_reading_date': CANONICAL_LAST_READING_DATE,
+        'summary': _alert_summary(fallback_alerts),
         'connection_error': _backend_health.get('last_error')
     })
 
@@ -2810,6 +3038,12 @@ def api_commands():
                 seen_ids.add(cmd_id)
             raw_status = str(c.get('status') or 'unknown').lower()
             ts_iso = to_pkt_iso(c.get('timestamp'))
+            # Commands auto-expire after 2 minutes: an old un-ACKed
+            # 'accepted' row is expired, not still pending/confirmed.
+            _cmd_age = parse_timestamp_age(c.get('timestamp'))
+            if (raw_status in {'accepted', 'success', 'ok', 'pending', 'sent'}
+                    and _cmd_age is not None and _cmd_age > 120):
+                raw_status = 'expired'
             stored_ms = c.get('response_time_ms')
             rows.append({
                 'id': cmd_id,
@@ -2819,6 +3053,8 @@ def api_commands():
                 'acked_at': to_pkt_iso(c.get('acked_at')),
                 'executed_pump_status': c.get('executed_pump_status'),
                 'ack_status': c.get('ack_status') or ('relay_confirmed' if raw_status == 'acked' else 'relay_not_confirmed'),
+                'device_confirmed': raw_status == 'acked',
+                'expired': raw_status == 'expired',
                 'timestamp': ts_iso,
                 'response_time_ms': stored_ms if isinstance(stored_ms, (int, float)) and stored_ms > 0 else _measured_ms(str(c.get('command') or '').upper(), c.get('source') or 'web', ts_iso),
             })

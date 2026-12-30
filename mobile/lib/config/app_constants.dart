@@ -15,13 +15,13 @@ class AquaFlowConstants {
 
   // ── TDS Thresholds (ppm)
   static const double tdsSafeMax         = 300.0;
-  static const double tdsAlertThreshold  = 500.0;
+  static const double tdsAlertThreshold  = 450.0  // deterministic safety envelope limit;
   static const double tdsPumpOffPpm      = 800.0;
 
   // ── Turbidity Thresholds (NTU)
   static const double turbidityClear     = 2.0;
   static const double turbidityOk        = 5.0;
-  static const double turbidityAlert     = 10.0;
+  static const double turbidityAlert     = 5.0   // deterministic safety envelope limit;
 
   // ── Water Temperature Thresholds (Celsius)
   static const double tempColdBelow      = 15.0;
@@ -42,14 +42,14 @@ class AquaFlowConstants {
   // ── TDS Label & Color
   static String getTdsLabel(double ppm) {
     if (ppm < 300) return 'Safe';
-    if (ppm < 500) return 'Moderate';
+    if (ppm < 450) return 'Moderate';
     if (ppm < 800) return 'High';
     return 'Critical';
   }
 
   static Color getTdsColor(double ppm) {
     if (ppm < 300) return AquaFlowColors.safeGreen;
-    if (ppm < 500) return AquaFlowColors.warningOrange;
+    if (ppm < 450) return AquaFlowColors.warningOrange;
     return AquaFlowColors.dangerRed;
   }
 

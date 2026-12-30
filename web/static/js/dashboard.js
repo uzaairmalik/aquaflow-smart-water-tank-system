@@ -439,7 +439,12 @@ function renderDashboard(data, source) {
     if (tdsBadge) {
         tdsBadge.style.background = '';
         tdsBadge.style.color = '';
-        if (tds == null) {
+        if (tds === 0) {
+            tdsBadge.textContent = 'Sensor fault';
+            tdsBadge.className = 'badge-digital';
+            tdsBadge.style.background = 'rgba(239,68,68,0.2)';
+            tdsBadge.style.color = '#f87171';
+        } else if (tds == null) {
             tdsBadge.textContent = '—';
             tdsBadge.className = 'badge-potable';
             tdsBadge.style.background = 'rgba(148, 163, 184, 0.15)';
@@ -577,7 +582,7 @@ function renderDashboard(data, source) {
         !dbOnline ? (checking ? '● Checking…' : '● Offline') : isStale ? '● Online · stale' : '● Connected (SSL)',
         !dbOnline ? '#94a3b8' : isStale ? '#fbbf24' : '#10b981');
     setStatusChip('dashMlRowStatus',
-        mlOnline ? '● Active (LSTM + iForest)' : (checking ? '● Checking…' : '● Offline'),
+        mlOnline ? '● Active (damped persistence; IF shadow)' : (checking ? '● Checking…' : '● Offline'),
         mlOnline ? '#10b981' : '#94a3b8');
     const sysBadge = document.getElementById('dashSystemBadge');
     const sysBadgeText = document.getElementById('dashSystemBadgeText');
@@ -919,11 +924,11 @@ function buildForecastChart(cache) {
             if (!cache.isDemo) {
                 const kind = cache.historyStale ? 'Recorded readings' : 'Live readings';
                 note.textContent = hasForecast
-                    ? `${kind} (${cache.rangeNote}) + LSTM forecast${cache.historyStale ? ' from the last recorded reading' : ''}.`
+                    ? `${kind} (${cache.rangeNote}) + next-step damped-persistence forecast${cache.historyStale ? ' from the last recorded reading' : ''}.`
                     : `${kind} (${cache.rangeNote}).`;
             } else if (hasForecast) {
                 note.textContent = cache.forecastStale
-                    ? 'Demo history pattern — recorded history not loaded yet. Forecast line is the last known forecast (08 Oct 2026).'
+                    ? 'Demo history pattern — recorded history not loaded yet. Forecast line is the historical Oct snapshot (08 Oct 2026, not live).'
                     : 'Demo history pattern — recorded history not loaded yet. Forecast line is from the backend.';
             } else if (dashEvidenceFresh('cloud')) {
                 note.textContent = 'Recorded history not loaded yet — refreshing…';
@@ -950,12 +955,12 @@ function paintCanonicalForecastSummary() {
     if (forecastSummaryFresh) return;
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     set('dashForecastValue', '44.5%');
-    set('dashForecastTrajectory', 'Last known forecast — 08 Oct 2026 · step +1: 44.8% → step +6: 44.5%');
+    set('dashForecastTrajectory', 'Historical Oct LSTM snapshot — 08 Oct 2026, not live · step +1: 44.8% → step +6: 44.5%');
     // Change over the horizon in percentage points: 44.5 − 45.4 =
     // −0.9 pp. (Extrapolating that 54 s change to −60.0%/h read as an
     // alarming drawdown next to a near-flat forecast.)
     set('dashDepletionRate', '−0.9 pp');
-    set('dashForecastHorizon', '6 steps');
+    set('dashForecastHorizon', 'Historical 6-step snapshot');
 }
 
 function isFresherForecast(predData, levels) {
@@ -999,7 +1004,7 @@ function updateForecastSummary(predData) {
             ? 'From the last recorded reading — no live drawdown rate'
             : '—');
         set('dashDepletionRate', '—');
-        set('dashForecastHorizon', '6 steps');
+        set('dashForecastHorizon', levels.length === 1 ? '1 step · ~9 s' : `${levels.length} steps`);
         return;
     }
     // Forecast slope over the 6-step (~54 s) horizon, shown as %/hour.
@@ -1025,13 +1030,13 @@ function updateForecastSummary(predData) {
         set('dashForecastTrajectory', '→ Steady — no drawdown in forecast');
         set('dashDepletionRate', '0.0 pp');
     } else if (slopePerHour < 0) {
-        set('dashForecastTrajectory', `↘ Falling ${changeText} over ~54 s${emptyIn ? ` · Empty in ${emptyIn} at this rate` : ''}`);
+        set('dashForecastTrajectory', `↘ Falling ${changeText} over ~${horizonSeconds} s${emptyIn ? ` · Empty in ${emptyIn} at this rate` : ''}`);
         set('dashDepletionRate', changeText);
     } else {
-        set('dashForecastTrajectory', `↗ Rising ${changeText} over ~54 s`);
+        set('dashForecastTrajectory', `↗ Rising ${changeText} over ~${horizonSeconds} s`);
         set('dashDepletionRate', changeText);
     }
-    set('dashForecastHorizon', '6 steps');
+    set('dashForecastHorizon', levels.length === 1 ? '1 step · ~9 s' : `${levels.length} steps`);
 }
 
 /* "~2.7 h" for 2.72 h, "~3.2 days" beyond 48 h — always from the forecast
@@ -1133,11 +1138,12 @@ async function loadForecastChart() {
             const rows = Array.isArray(histData.readings) ? histData.readings : [];
             if (rows.length >= 6) {
                 const sorted = rows
-                    .map(r => ({ ts: new Date(r.timestamp).getTime(), level: Number(r.water_level ?? r.level_pct) }))
+                    .map(r => ({ ts: new Date(r.timestamp).getTime(), level: Number(r.water_level ?? r.level_pct), row: r }))
                     .filter(r => Number.isFinite(r.ts) && Number.isFinite(r.level))
                     .sort((a, b) => a.ts - b.ts);
                 if (sorted.length >= 6) {
                     const last24 = sorted.slice(-24);
+                    loadAnomalySignalChart(sorted.map(r => r.row || r));
                     liveHistory = {
                         labels: last24.map(r => new Date(r.ts).toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short' }) + ' ' + new Date(r.ts).toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: true })),
                         levels: last24.map(r => r.level)
@@ -1208,108 +1214,60 @@ async function loadForecastChart() {
     }
 }
 
-function loadAnomalySignalChart(spike = false) {
+let dashAnomalyRows = null; // real history rows (anomaly_score/flag), set by forecast loader
+function loadAnomalySignalChart(rows) {
+    if (Array.isArray(rows)) dashAnomalyRows = rows;
     const canvas = document.getElementById('dashAnomalySignalChart');
     if (!canvas || typeof Chart === 'undefined') return;
-
     const ctx = canvas.getContext('2d');
     if (anomalyChartInstance) anomalyChartInstance.destroy();
-
-    const labels = generatePktHourlyLabels(24);
-
-    // A-04 (2026-10-27): these scores are ILLUSTRATIVE demo values, not
-    // live IF scores. The dataset label below says so; the live anomaly
-    // state comes from /api/web/current, never from this chart.
-    const signalScores = [
-        0.14, 0.16, 0.18, 0.17, 0.15, 0.18,
-        0.19, 0.16, 0.14, 0.16, 0.17, 0.18,
-        0.19, 0.18, 0.16, 0.15, 0.17, 0.19,
-        0.18, 0.17, 0.16, 0.15, 0.18, spike ? 0.78 : 0.18
-    ];
-
-    const thresholdLine = new Array(24).fill(0.50);
-
-    const gradient = ctx.createLinearGradient(0, 0, 0, 230);
-    gradient.addColorStop(0, spike ? 'rgba(239, 68, 68, 0.35)' : 'rgba(52, 211, 153, 0.28)');
-    gradient.addColorStop(1, 'rgba(52, 211, 153, 0.00)');
-
-    const signalColor = spike ? '#f87171' : '#34d399';
-
+    // Real recorded envelope flags / IF shadow scores only. The old
+    // demo series is gone: with no real rows the chart
+    // is an honest empty state, never invented health scores.
+    const real = (dashAnomalyRows || [])
+        .filter(r => r && (r.anomaly_score != null || r.anomaly_flag != null || r.anomaly != null))
+        .slice(-24);
+    const note = document.getElementById('dashAnomalyChartNote');
+    if (!real.length) {
+        if (note) note.textContent = 'Badge: safety envelope (TDS \u2264 450 ppm, turbidity < 5 NTU, temp \u2264 45 \u00b0C, level 20\u201385%). Chart: no recorded Isolation Forest scores loaded yet \u2014 nothing illustrative is plotted.';
+        canvas.setAttribute('aria-label', 'Isolation Forest chart unavailable: no recorded scores loaded');
+        anomalyChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: { labels: [], datasets: [{ label: 'No recorded IF scores', data: [] }] },
+            options: { responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { min: -0.5, max: 0.5 }, x: { ticks: { maxTicksLimit: 9 } } } }
+        });
+        return;
+    }
+    const labels = real.map(r => {
+        const d = new Date(r.timestamp);
+        return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short' })
+            + ' ' + d.toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: true });
+    });
+    const scores = real.map(r => (r.anomaly_score != null && Number.isFinite(Number(r.anomaly_score))) ? Number(r.anomaly_score) : null);
+    const flags = real.map(r => ((r.anomaly_flag === 1 || r.anomaly === true) ? 0 : null));
+    const hasScores = scores.some(v => v !== null);
+    if (note) note.textContent = hasScores
+        ? 'Badge: safety envelope. Chart: recorded Isolation Forest shadow scores (cutoff 0) with envelope-flagged readings marked; stale readings are labelled in the portal pill.'
+        : 'Badge: safety envelope. Chart: envelope-flagged recorded readings only \u2014 Isolation Forest shadow score unavailable for these rows.';
+    canvas.setAttribute('aria-label', 'Chart of recorded Isolation Forest shadow scores and envelope-flagged readings');
     anomalyChartInstance = new Chart(ctx, {
         type: 'line',
-        data: {
-            labels,
-            datasets: [
-                {
-                    label: 'Health Score (Demo — illustrative, not live IF scores)',
-                    data: signalScores,
-                    borderColor: signalColor,
-                    backgroundColor: gradient,
-                    borderWidth: 2.5,
-                    fill: true,
-                    tension: 0.35,
-                    pointRadius: (ctx) => (ctx.dataIndex === 23 && spike ? 7 : 3),
-                    pointHoverRadius: 8,
-                    pointBackgroundColor: (ctx) => (ctx.dataIndex === 23 && spike ? '#ef4444' : signalColor),
-                    pointBorderColor: '#fff',
-                    pointBorderWidth: 1.5
-                },
-                {
-                    label: 'Alert Line',
-                    data: thresholdLine,
-                    borderColor: '#f87171',
-                    borderWidth: 2,
-                    borderDash: [5, 4],
-                    fill: false,
-                    pointRadius: 0
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: {
-                mode: 'index',
-                intersect: false
-            },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    backgroundColor: chartThemeColors().tooltipBg,
-                    titleColor: chartThemeColors().tooltipTitle,
-                    bodyColor: chartThemeColors().tooltipBody,
-                    borderColor: chartThemeColors().tooltipBorder,
-                    borderWidth: 1,
-                    callbacks: {
-                        label: (ctx) => ` ${ctx.dataset.label}: ${ctx.raw}`
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    min: 0,
-                    max: 1.0,
-                    ticks: {
-                        color: chartThemeColors().tick,
-                        stepSize: 0.25
-                    },
-                    grid: {
-                        color: chartThemeColors().grid
-                    }
-                },
-                x: {
-                    ticks: {
-                        color: chartThemeColors().tick,
-                        maxTicksLimit: 9,
-                        maxRotation: 0,
-                        autoSkip: true
-                    },
-                    grid: {
-                        display: false
-                    }
-                }
-            }
-        }
+        data: { labels, datasets: [
+            { label: 'IF shadow score (recorded)', data: scores, borderColor: '#34d399',
+              borderWidth: 2.5, fill: false, tension: 0.25, pointRadius: 3, spanGaps: false },
+            { label: 'Envelope-flagged reading', data: flags, borderColor: '#ef4444',
+              backgroundColor: '#ef4444', showLine: false, pointRadius: 6, pointStyle: 'triangle' },
+            { label: 'Cutoff 0', data: real.map(() => 0), borderColor: '#f87171',
+              borderDash: [5, 4], borderWidth: 2, pointRadius: 0 }
+        ] },
+        options: { responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { display: false },
+                tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${c.raw == null ? '--' : c.raw}` } } },
+            scales: { y: { min: -0.5, max: 0.5, ticks: { stepSize: 0.25 } },
+                      x: { ticks: { maxTicksLimit: 9, maxRotation: 0, autoSkip: true } } } }
     });
 }
 

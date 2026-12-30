@@ -483,7 +483,8 @@ function renderKpis(records) {
     set('kpiDrawdown', drawdown == null ? '—' : `${drawdown.toFixed(1)}% / day`);
     const tdsVals = records.map(r => r.tds).filter(v => v != null);
     set('kpiPeakTds', tdsVals.length ? `${Math.max(...tdsVals)} ppm` : '—');
-    set('kpiAnomalies', String(records.filter(r => r.anomalyFlag === 1).length));
+    const _anom = records.filter(r => r.anomalyFlag === 1).length;
+    set('kpiAnomalies', `${_anom} (${records.length ? Math.round(_anom / records.length * 100) : 0}% of shown)`);
     let cycles = 0;
     for (let i = 1; i < records.length; i++) {
         if (records[i - 1].pump === 0 && records[i].pump === 1) cycles += 1;

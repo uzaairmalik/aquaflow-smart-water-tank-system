@@ -11,7 +11,7 @@ class DailyDataPoint {
   final double avgTdsPpm;
   final double avgTurbidityNtu;
   final int pumpCycles;     // count of pump state ON→OFF transitions for this day
-  final int qualityAlerts;  // count of readings where TDS>500 OR turbidity>10
+  final int qualityAlerts;  // count of readings where TDS above 450 ppm OR turbidity above 5 NTU (safety envelope)
 
   DailyDataPoint({
     required this.date,

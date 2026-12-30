@@ -638,7 +638,10 @@ const AquaFlow = {
         const tdsBadge = document.getElementById('tdsStatus');
         if (tdsBadge) {
             const tds = Number(sensors.tds_ppm);
-            if (!Number.isFinite(tds)) {
+            if (tds === 0 || sensors.quality_status === 'sensor_fault') {
+                tdsBadge.textContent = 'SENSOR FAULT';
+                tdsBadge.className = 'badge badge-danger';
+            } else if (!Number.isFinite(tds)) {
                 tdsBadge.textContent = 'UNKNOWN';
                 tdsBadge.className = 'badge badge-secondary';
             } else if (tds <= 300) {

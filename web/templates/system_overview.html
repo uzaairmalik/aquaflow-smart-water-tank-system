@@ -397,7 +397,7 @@
         <div class="arch-hero-row">
             <div>
                 <h2 class="arch-hero-title">How AquaFlow Works</h2>
-                <p class="arch-hero-sub">From tank sensor to this screen: ESP32 sensing, a Flask telemetry API on Render, TiDB Cloud storage, LSTM + Isolation Forest models, and web (Azure) and mobile clients.</p>
+                <p class="arch-hero-sub">From tank sensor to this screen: ESP32 sensing, a Flask telemetry API on Render, TiDB Cloud storage, next-step damped-persistence forecasting (LSTM/LR + Isolation Forest shadow/research only), and web (Azure App Service) and mobile clients.</p>
                 <p class="arch-hero-sub">Last known reading: {{ overview_status.last_reading_label }}{% if overview_status.last_reading_is_canonical %} (recorded last reading — not live){% endif %} · status checked {{ overview_status.checked_at_label }}</p>
             </div>
             <div>
@@ -428,8 +428,8 @@
         </article>
         <article class="arch-ping-card">
             <small>4 · ML models</small>
-            <strong><span style="color: #94a3b8;">●</span> LSTM + Isolation Forest</strong>
-            <span class="sub">6-step forecast · anomaly check · model state is shown on the Predictions page, not claimed here</span>
+            <strong><span style="color: #94a3b8;">●</span> Damped persistence + IF shadow</strong>
+            <span class="sub">Next-step forecast (~9 s, k=0.70) · envelope + IF shadow check · model state is shown on the Predictions page, not claimed here</span>
         </article>
     </section>
 
@@ -460,7 +460,7 @@
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Water Cloudiness Sensor</span>
-                        <span class="val">TS-300B Infrared Attenuation (0–4.5V ADC)</span>
+                        <span class="val">TS-300B turbidity (uncalibrated; dummy-derived in current firmware)</span>
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Temperature Sensor</span>
@@ -540,11 +540,11 @@
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Water Forecast</span>
-                        <span class="val">LSTM, 10-reading lookback (ONNX)</span>
+                        <span class="val">Damped persistence k=0.70, next step; LSTM (ONNX) shadow/research only</span>
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Problem Detection</span>
-                        <span class="val">Isolation Forest anomaly check</span>
+                        <span class="val">Safety envelope + Isolation Forest shadow score</span>
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Training Data</span>
@@ -632,7 +632,7 @@
                         <td>FLOAT NOT NULL</td>
                         <td>JSN-SR04T ultrasonic sensor (40 kHz)</td>
                         <td>0.0% – 100.0%</td>
-                        <td>Tank capacity, 54 s forecast (6 steps), and dry-run/overflow cutoff interlocks</td>
+                        <td>Tank capacity, next-step forecast (~9 s), and dry-run/overflow cutoff interlocks</td>
                     </tr>
                     <tr>
                         <td><span class="field-tag">tds_raw</span></td>
@@ -682,7 +682,7 @@
             <div class="credit-box">
                 <small>Lead Developer &bull; Web, Cloud &amp; ML</small>
                 <strong>Uzair Malik</strong>
-                <span>Website frontend + backend (Flask web portal on Azure, telemetry API on Render), ML: LSTM forecasting &amp; Isolation Forest anomaly detection</span>
+                <span>Website frontend + backend (Flask web portal on Azure, telemetry API on Render), ML: damped-persistence forecasting; LSTM/Isolation Forest shadow/research</span>
             </div>
             <div class="credit-box">
                 <small>Co-Developer &bull; Mobile App</small>

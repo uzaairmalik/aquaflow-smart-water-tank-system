@@ -27,8 +27,8 @@ including relay acknowledgement status display.
   hardware testing. At that time no acknowledgement was being sent by
   the firmware, so every command record showed the relay as not
   confirmed.
-- Water level forecasting endpoint (ONNX LSTM / LR fallback) and
-  offline damped-persistence benchmark evaluation
+- Damped-persistence live forecasting endpoint (k = 0.70) with
+  unit tests in `backend/tests/`
   (evaluated offline; reported as RMSE and skill score).
 - Anomaly flagging with Isolation Forest in the ML training pack
   (392 of 3,720 test rows flagged; this is an unsupervised flag count,

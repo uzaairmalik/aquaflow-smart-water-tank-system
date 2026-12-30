@@ -660,7 +660,9 @@ function toggleAutoControl(e) {
     const isAuto = e.target.checked;
     const modeLabel = document.getElementById('modeLabelText');
     if (modeLabel) {
-        modeLabel.textContent = isAuto ? 'AUTO' : 'MANUAL';
+        // Single mode truth: backend interlock is always AUTO; this
+        // toggle is only a local reminder and changes nothing server-side.
+        modeLabel.textContent = isAuto ? 'Backend AUTO interlock (local reminder on)' : 'Backend AUTO interlock (local manual reminder)';
         modeLabel.style.color = isAuto ? '#38bdf8' : '#fbbf24';
     }
     if (!isAuto) {

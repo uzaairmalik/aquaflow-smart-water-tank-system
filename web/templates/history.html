@@ -598,10 +598,10 @@
          20–85%, temp > 45 °C). The Dashboard alert counts threshold-breach
          alerts; Predictions reports the same envelope check on the latest
          reading only. Avg Daily Drawdown is the realised change over the
-         shown records (%/day); the Dashboard Forecast Slope is the LSTM
-         forecast slope over its 54 s horizon (%/h) — the two rates are
+         shown records (%/day); the Dashboard forecast change is the next-step
+         damped-persistence change (~9 s) — the two rates are
          not directly comparable. -->
-    <p class="kpi-counts-note" style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0 0 16px 0; line-height: 1.5;">How to read these: anomalies are shown records outside the safety envelope (TDS &gt; 450 ppm, turbidity &ge; 5 NTU, level outside 20–85%, temp &gt; 45 &deg;C) — Dashboard counts alerts and Predictions checks only the latest reading, so totals differ by design. Drawdown is realised change (%/day), not the Dashboard forecast slope (%/h).</p>
+    <p class="kpi-counts-note" style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0 0 16px 0; line-height: 1.5;">How to read these: anomalies are shown records outside the safety envelope (TDS &gt; 450 ppm, turbidity &ge; 5 NTU, level outside 20–85%, temp &gt; 45 &deg;C) — Dashboard counts alerts and Predictions checks only the latest reading, so totals differ by design. Drawdown is realised change (%/day), not the Dashboard next-step forecast change. Forecast MAE: not available — stored predicted_level values mix LSTM/LR/formula/damped eras, so a paired MAE would be meaningless; held-out next-step RMSE 0.217 / skill +0.584 are on Predictions. Duplicate timestamps are de-duplicated before counting.</p>
 
     <!-- Graph Container (Toggleable) -->
     <section class="history-graph-panel" id="historyGraphSection">

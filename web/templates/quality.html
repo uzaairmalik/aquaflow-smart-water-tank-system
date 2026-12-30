@@ -384,7 +384,8 @@
                     <span id="wqiClassification">Loading…</span>
                 </div>
             </div>
-            <p style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0;">One score from the last known TDS, turbidity and temperature, against WHO-based bands.</p>
+            <p style="font-size: 0.76rem; color: var(--text-secondary, #94a3b8); margin: 0;">Estimate from TDS + turbidity against WHO-based bands. Turbidity is uncalibrated (dummy-derived in current firmware), so this is not a calibrated potability measurement. Sensor faults suppress the score.</p>
+            <p id="wqiFaultNote" role="status" hidden style="font-size: 0.76rem; color: #f87171; margin: 8px 0 0; line-height: 1.5;"></p>
         </section>
 
         <!-- Live Quality Readout Cards -->
@@ -449,7 +450,7 @@
                     <small style="color: var(--text-secondary, #94a3b8); font-size: 0.74rem;">Shines light through water to check clarity</small>
                 </div>
             </div>
-            <p>Infrared light through the sample detects suspended particles; clearer water transmits more (~4.2V), calibrated to NTU.</p>
+            <p>Infrared light through the sample detects suspended particles; clearer water transmits more (~4.2V). Calibration is pending and the current firmware value is dummy-derived — treat NTU as indicative only.</p>
             <div class="sensor-spec-strip">
                 <span>Calibrated range: 0–100 NTU</span>
                 <strong>WHO Limit: &lt; 5.0 NTU (Desirable &lt; 1.0)</strong>

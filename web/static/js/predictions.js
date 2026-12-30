@@ -97,13 +97,17 @@ let predHistoryToken = 0;
 // Backoff while the Render free-tier backend wakes (30-60 s+).
 const PRED_RETRY_DELAYS_MS = [8000, 15000, 30000, 30000, 60000];
 
-// Canonical last-known forecast — ONLY values already in this repo:
+// Canonical last-known forecast — HISTORICAL Oct LSTM snapshot, retained
+// only as the labelled last-known fallback; it is NOT the current method.
+// The live forecast is 1-step damped persistence (k=0.70, ~9 s); no
+// y(t-1) is stored for the canonical reading, so no honest damped value
+// can be recomputed for it here. ONLY values already in this repo:
 //   current 45.4%, TDS 519 ppm, turbidity 6.30 NTU, temp 23.3 C,
 //   pump off — canonical last real reading, 2026-10-08
 //   (dashboard.js renderFallbackDashboard, quality.js, history.js).
-//   step +1 = 44.8%, step +6 (Expected) = 44.5% — recorded in
+//   step +1 = 44.8%, step +6 (historical Expected) = 44.5% — recorded in
 //   templates/predictions.html / dashboard.html comments.
-//   R² = 0.9982 — dashboard.js forecast-summary comment.
+//   R² = 0.9982 — historical training-file score, not live accuracy.
 // Steps +2..+5 and the MAE are NOT stored anywhere in the web app, so
 // they stay null / unshown rather than interpolated or invented.
 const CANONICAL_LAST_KNOWN = {
@@ -120,8 +124,21 @@ const CANONICAL_LAST_KNOWN = {
             { predicted_level: null },
             { predicted_level: 44.5 }
         ],
-        model_metrics: { r2_score: 0.9982, mae: null },
-        prediction_model: { name: 'PyTorch LSTM (2-Layer)' }
+        forecast_is_live: false,
+        forecast_status: 'historical_snapshot_not_live',
+        forecast_method: 'historical_lstm_snapshot',
+        forecast_k: null,
+        next_step_forecast: null,
+        anomaly_score: null,
+        anomaly_score_status: 'unavailable_historical_snapshot',
+        isolation_forest_status: 'unavailable_historical_snapshot',
+        depletion_estimate_status: 'unavailable_historical_snapshot',
+        shadow_forecast: null,
+        stale: true,
+        canonical_last_known: true,
+        model_metrics: { r2_score: 0.9982, mae: null, rmse: null, skill_vs_persistence: null },
+        prediction_model: { name: 'Historical Oct LSTM snapshot (not deployed)', online: false, status: 'historical_snapshot_not_live' },
+        anomaly_model: { name: 'Isolation Forest (shadow)', online: false, status: 'unavailable_historical_snapshot' }
     },
     curr: {
         data_available: true,
@@ -256,8 +273,8 @@ function resolvePredState(pred, curr) {
         effPred = {
             data_available: true, data_source: 'partial',
             current_level: curr.sensors.water_level, forecast: [],
-            model_metrics: { r2_score: null, mae: null },
-            prediction_model: { name: 'PyTorch LSTM (2-Layer)' }
+            model_metrics: { r2_score: null, mae: null, rmse: null, skill_vs_persistence: null },
+            prediction_model: { name: 'Damped Persistence (k=0.70)' }
         };
         canonical = false;
     }
@@ -433,11 +450,22 @@ function formatDelta(delta, withArrow) {
 
 function renderPredictionMetrics(pred, curr, state) {
     state = state || lastRenderState;
-    const curLevelRaw = pred?.current_level ?? curr?.sensors?.water_level;
+    // Single current level: the latest reading (curr) wins; the
+    // forecast input is labelled separately when it differs.
+    const curLevelRaw = curr?.sensors?.water_level ?? pred?.current_level;
     const curLevel = curLevelRaw == null ? null : Number(curLevelRaw);
     if (curLevel === null || !Number.isFinite(curLevel)) {
         setText('predCurLevel', '—');
         return;
+    }
+    const mismatchNote = document.getElementById('predLevelMismatchNote');
+    if (mismatchNote) {
+        const inputLevel = pred?.forecast_input_level ?? pred?.current_level;
+        const mismatch = pred?.level_mismatch === true
+            || (inputLevel != null && Math.abs(Number(inputLevel) - curLevel) > 0.1 && !state.canonical);
+        mismatchNote.hidden = !mismatch;
+        if (mismatch) mismatchNote.textContent = pred.level_mismatch_note
+            || `Forecast was computed from an older reading (${Number(inputLevel).toFixed(1)}%), not the latest reading (${curLevel.toFixed(1)}%) shown above.`;
     }
 
     const forecastList = forecastListOf(pred);
@@ -446,16 +474,33 @@ function renderPredictionMetrics(pred, curr, state) {
         .filter(v => v !== null && Number.isFinite(v));
     const forecastLevel = finiteSteps.length ? finiteSteps[finiteSteps.length - 1] : null;
     const netDelta = forecastLevel === null ? null : forecastLevel - curLevel;
-    // Backend usage_rate_per_hour (256 %/hr live) is implausible and
-    // must never be shown; only the 6-step rollout horizon is.
+    // Backend usage_rate_per_hour must never be shown; only the
+    // returned forecast horizon is (1 step / ~9 s live contract).
     const horizonText = forecastList.length > 0
-        ? `${forecastList.length} steps · ~${forecastList.length * 9}s`
+        ? `${forecastList.length} step${forecastList.length === 1 ? '' : 's'} · ~${forecastList.length * 9}s`
         : '—';
+    // "Expected" is Reading +1 under the 1-step contract; only the
+    // historical canonical snapshot's Expected is its final step +6.
+    setText('predExpectedLabel', state.canonical
+        ? 'Expected (historical final step +6)'
+        : forecastList.length > 1
+            ? `Expected (step +${forecastList.length}, final)`
+            : 'Expected (next reading, +9 s)');
+    setText('predPanelExpectedLabel', state.canonical
+        ? 'Expected level (historical step +6, as above)'
+        : forecastList.length > 1
+            ? `Expected level (step +${forecastList.length}, as above)`
+            : 'Expected level (next reading, +9 s, as above)');
+    setText('predPanelHorizon', state.canonical
+        ? 'Historical final of 6 steps, ~54 s snapshot horizon'
+        : forecastList.length > 1
+            ? `Final of ${forecastList.length} steps, ~${forecastList.length * 9} s horizon`
+            : 'Next-step baseline horizon (~9 s)');
 
     setText('predCurLevel', `${curLevel.toFixed(1)}%`);
     setText('predForecastLevel', forecastLevel === null ? '—' : `${forecastLevel.toFixed(1)}%`);
     setText('predPanelLevel', forecastLevel === null ? '—' : `${forecastLevel.toFixed(1)}%`);
-    // Percentage points, not %: 45.4% -> 44.5% is −0.9 pp (the %/h
+    // Percentage points, not %: e.g. 45.4% -> 44.5% is −0.9 pp (the %/h
     // slope extrapolated from it lives on the Dashboard tile).
     setText('predNetDelta', netDelta === null ? '—' : formatDelta(netDelta, false).replace('%', ' pp'));
     setText('predDropRate', horizonText);
@@ -468,28 +513,49 @@ function renderPredictionMetrics(pred, curr, state) {
     }
     // Stale pill copy owned by initPredictions/schedulePredRetry.
 
-    if (state.stale) {
-        setText('predModelTitle', `Water Level Trajectory & Forecast (${lastKnownLabelLower(state)})`);
-        setText('panelModelTitle', `Forecast (${lastKnownLabelLower(state)})`);
+    if (state.canonical) {
+        setText('predModelTitle', `Water Level Trajectory & Forecast (historical Oct LSTM snapshot, ${lastKnownLabelLower(state)})`);
+        setText('panelModelTitle', `Historical Oct LSTM snapshot forecast (${lastKnownLabelLower(state)})`);
+    } else if (state.stale) {
+        const staleModel = pred?.prediction_model?.name;
+        setText('predModelTitle', staleModel
+            ? `Water Level Trajectory & Forecast (${staleModel}, ${lastKnownLabelLower(state)})`
+            : `Water Level Trajectory & Forecast (${lastKnownLabelLower(state)})`);
+        setText('panelModelTitle', staleModel
+            ? `${staleModel} Forecast (${lastKnownLabelLower(state)})`
+            : `Forecast (${lastKnownLabelLower(state)})`);
     } else if (pred?.prediction_model?.name) {
         setText('predModelTitle', `Water Level Trajectory & Forecast (${pred.prediction_model.name})`);
         setText('panelModelTitle', `${pred.prediction_model.name} Forecast`);
     }
+    // Live contract metrics: RMSE + skill vs persistence (mae/r2 null).
+    // R²/MAE badges remain only for the historical canonical snapshot
+    // (or a legacy payload that still reports them).
     if (pred?.model_metrics?.r2_score != null) {
-        setMetricBadge('panelR2Badge', `R² = ${pred.model_metrics.r2_score}`);
+        setMetricBadge('panelR2Badge', state.canonical
+            ? `Historical R² = ${pred.model_metrics.r2_score} (Oct LSTM snapshot)`
+            : `R² = ${pred.model_metrics.r2_score}`);
+    } else if (pred?.model_metrics?.rmse != null) {
+        setMetricBadge('panelR2Badge', `RMSE = ${pred.model_metrics.rmse} pts`);
     } else {
         hideMetricBadge('panelR2Badge');
     }
     if (pred?.model_metrics?.mae != null) {
         setMetricBadge('panelMaeVal', `MAE = ${pred.model_metrics.mae} %`);
+    } else if (pred?.model_metrics?.skill_vs_persistence != null) {
+        const skill = Number(pred.model_metrics.skill_vs_persistence);
+        setMetricBadge('panelMaeVal',
+            `Skill vs persistence = ${skill >= 0 ? '+' : ''}${pred.model_metrics.skill_vs_persistence}`);
     } else {
         hideMetricBadge('panelMaeVal');
     }
     setText('panelMetricsNote', state.canonical
-        ? `${lastKnownLabel(state)} forecast. R² is a training-file score (9,594 readings, Sep 2026 export) — not a fresh multi-seed evaluation. MAE and steps +2…+5 are not stored in the web app, so they are not shown.`
-        : (pred?.model_metrics?.r2_score != null || pred?.model_metrics?.mae != null)
-            ? 'Training-file scores (9,594 readings, Sep 2026 export) — not a fresh multi-seed evaluation.'
-            : 'Metrics not reported for this deployment.');
+        ? `${lastKnownLabel(state)} historical LSTM snapshot — not the current method (live: next-step damped persistence, k=0.70). R² is a training-file score (9,594 readings, Sep 2026 export) — not held-out accuracy. MAE and steps +2…+5 are not stored in the web app, so they are not shown.`
+        : (pred?.model_metrics?.rmse != null || pred?.model_metrics?.skill_vs_persistence != null)
+            ? 'Held-out next-step scores (Sep 2026 export, sessions 4–6). MAE/R² are not reported for the deployed damped-persistence forecast.'
+            : (pred?.model_metrics?.r2_score != null || pred?.model_metrics?.mae != null)
+                ? 'Training-file scores (9,594 readings, Sep 2026 export) — not a fresh multi-seed evaluation.'
+                : 'Metrics not reported for this deployment.');
 
     setText('weightValLevel', `${curLevel.toFixed(1)}%`);
     setText('weightValPump', curr?.sensors?.pump_state == null ? '—'
@@ -527,29 +593,36 @@ function renderPredictionMetrics(pred, curr, state) {
         }
     }
     // Canonical snapshot: collapse the four unstored step cards into
-    // the one gap card; a backend forecast with real steps shows all.
+    // the one gap card, keeping historical +1/+6 visible. Otherwise
+    // hide step cards beyond the returned horizon (1-step contract:
+    // only Reading +1 shows; +2…+6 must not render as "no forecast").
     const gapCard = document.getElementById('predStepsGap');
-    if (gapCard) {
-        const showGap = !!state.canonical;
-        gapCard.hidden = !showGap;
-        for (let i = 2; i <= 5; i++) {
-            const card = document.getElementById(`step${i}Val`)?.closest('.step-card');
-            if (card) card.style.display = showGap ? 'none' : '';
-        }
+    if (gapCard) gapCard.hidden = !state.canonical;
+    for (let i = 1; i <= 6; i++) {
+        const card = document.getElementById(`step${i}Val`)?.closest('.step-card');
+        if (!card) continue;
+        card.style.display = state.canonical
+            ? (i === 1 || i === 6 ? '' : 'none')
+            : (i <= forecastList.length ? '' : 'none');
     }
-    // Provenance, one truth everywhere: a backend forecast (fresh,
-    // server-stale or tab-cached) carries all six steps as values the
-    // backend LSTM computed (quality_forecast_54s, passed through
-    // app.py unchanged) — nothing here is interpolated. Only the
-    // offline canonical snapshot stores just +1/+6, so +2…+5 stay
-    // blank there (same snapshot the homepage chart plots).
-    const allStepsPresent = forecastList.slice(0, 6)
+    // Provenance, one truth everywhere: the live backend forecast is
+    // 1-step damped persistence (k=0.70, ~9 s), shown exactly as
+    // returned — nothing here is interpolated. Only the offline
+    // canonical historical LSTM snapshot stores just +1/+6, so
+    // +2…+5 stay blank there. allStepsPresent must require a full
+    // 6-step array: slice(0,6).every(...) alone is vacuously true
+    // for the 1-step live forecast.
+    const allStepsPresent = forecastList.length >= 6 && forecastList.slice(0, 6)
         .every(p => p?.predicted_level != null && Number.isFinite(Number(p.predicted_level)));
     setText('predStepsNote', state.canonical
-        ? `${lastKnownLabel(state)}: only Reading +1 and Reading +6 are stored in the web app; Readings +2…+5 are not stored and are not interpolated. “Expected” above is Reading +6, the final step.`
-        : allStepsPresent
-            ? 'All six steps are computed by the backend forecast and shown exactly as returned — none is interpolated. (Only the offline last-known snapshot stores just +1 and +6.) “Expected” above is Reading +6, the final step.'
-            : 'Steps the backend did not return stay blank — they are not interpolated. “Expected” above is the final returned step.');
+        ? `${lastKnownLabel(state)} historical LSTM snapshot (not the current method): only Reading +1 and Reading +6 are stored in the web app; Readings +2…+5 are not stored and are not interpolated. “Expected” above is the historical Reading +6, the final snapshot step.`
+        : forecastList.length === 1
+            ? 'Next-step baseline forecast (damped persistence, k=0.70, ~9 s), shown exactly as returned — not interpolated. “Expected” above is Reading +1. Longer-horizon models are research-only and are not shown as live.'
+            : allStepsPresent
+                ? 'All six steps were returned by the backend forecast and are shown exactly as returned — none is interpolated. (Only the offline historical snapshot stores just +1 and +6.) “Expected” above is Reading +6, the final returned step.'
+                : forecastList.length > 1
+                    ? `Steps the backend did not return stay hidden — they are not interpolated. “Expected” above is Reading +${forecastList.length}, the final returned step.`
+                    : 'No forecast step was returned by the backend — nothing is interpolated.');
 
     // Defect 8: envelope flag is the deployed decision; raw IF score
     // is a separate line. No flag on the shown reading (canonical
@@ -557,8 +630,15 @@ function renderPredictionMetrics(pred, curr, state) {
     // the panel to the shown values, labelled last-known; no breach
     // and no flag stays unknown. Never the clamped confidence.
     const envelopeFlag = curr?.envelope_flag ?? curr?.anomaly_flag ?? null;
-    const ifScoreRaw = (curr?.anomaly_score != null && Number.isFinite(Number(curr.anomaly_score)))
-        ? Number(curr.anomaly_score) : null;
+    const ifScoreSource = curr?.anomaly_score ?? pred?.anomaly_score ?? null;
+    const ifScoreRaw = (ifScoreSource != null && Number.isFinite(Number(ifScoreSource)))
+        ? Number(ifScoreSource) : null;
+    // Explicit IF-unavailable state: a null shadow score must say so,
+    // not silently render as a normal online Isolation Forest.
+    const ifStatus = pred?.isolation_forest_status || pred?.anomaly_score_status || null;
+    const ifUnavailableSuffix = (pred?.anomaly_score == null && ifScoreRaw === null)
+        ? ` • Isolation Forest shadow score unavailable${ifStatus ? ` (${ifStatus})` : ''}`
+        : '';
     const s = curr?.sensors || {};
     const reasons = [];
     if (s.tds_ppm != null && Number(s.tds_ppm) > 450) reasons.push(`TDS ${Math.round(s.tds_ppm)} ppm > 450 ppm envelope`);
@@ -571,21 +651,21 @@ function renderPredictionMetrics(pred, curr, state) {
         updateAnomalyUI({
             envelope: Number(envelopeFlag) === 1,
             reason: (reasons.length > 0 ? reasons.join(' • ')
-                : (Number(envelopeFlag) === 1 ? 'Outside safe envelope (backend flag)' : 'All readings inside envelope')) + staleSuffix,
+                : (Number(envelopeFlag) === 1 ? 'Outside safe envelope (backend flag)' : 'All readings inside envelope')) + staleSuffix + ifUnavailableSuffix,
             ifScore: ifScoreRaw,
             offline: false
         });
     } else if (reasons.length > 0) {
         updateAnomalyUI({
             envelope: true,
-            reason: reasons.join(' • ') + staleSuffix,
+            reason: reasons.join(' • ') + staleSuffix + ifUnavailableSuffix,
             ifScore: ifScoreRaw,
             offline: false
         });
     } else {
         updateAnomalyUI({
             offline: true,
-            reason: `No envelope breach in the shown readings; backend flag unavailable${staleSuffix}`
+            reason: `No envelope breach in the shown readings; backend flag unavailable${staleSuffix}${ifUnavailableSuffix}`
         });
     }
 
@@ -706,7 +786,7 @@ function renderPredictionChart(range, pred = lastPredData, curr = lastCurrData, 
     const ctx = canvas.getContext('2d');
     if (trajectoryChartInstance) trajectoryChartInstance.destroy();
 
-    const curLevelRaw = effPred?.current_level ?? effCurr?.sensors?.water_level;
+    const curLevelRaw = effCurr?.sensors?.water_level ?? effPred?.current_level;
     const curLevel = curLevelRaw == null ? null : Number(curLevelRaw);
     const forecastList = forecastListOf(effPred);
     const pktTimeOpts = { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: true };
@@ -748,7 +828,10 @@ function renderPredictionChart(range, pred = lastPredData, curr = lastCurrData, 
         : (state.dateLabel || 'Last reading'));
     historical.push(curLevel);
     predicted.push(curLevel);
-    for (let step = 1; step <= 6; step++) {
+    // Live contract plots only the returned horizon (1 step, +9 s);
+    // the historical canonical snapshot keeps its stored +1…+6 axis.
+    const chartSteps = state.canonical ? 6 : Math.max(1, forecastList.length);
+    for (let step = 1; step <= chartSteps; step++) {
         labels.push(`+${step * 9}s`);
         historical.push(null);
         const predVal = forecastList[step - 1]?.predicted_level != null
@@ -763,19 +846,24 @@ function renderPredictionChart(range, pred = lastPredData, curr = lastCurrData, 
     const syncPhrase = backendReachable
         ? 'sensor offline, backend reachable'
         : 'backend waking, retrying';
+    const horizonPhrase = forecastList.length > 1
+        ? `forecast steps +1…+${forecastList.length}`
+        : 'next-step forecast (+9 s)';
     if (state.canonical && histChrono.length === 0) {
         setText('predChartNote',
-            `${lastKnownLabel(state)} — ${syncPhrase}. Only the stored forecast endpoints are plotted (current 45.4%, step +1 44.8%, step +6 44.5%); steps +2…+5 are not stored in the web app, so the dashed line connects the known points only.`);
+            `${lastKnownLabel(state)} historical LSTM snapshot (not the current method) — ${syncPhrase}. Only the stored snapshot endpoints are plotted (current 45.4%, step +1 44.8%, step +6 44.5%); steps +2…+5 are not stored in the web app, so the dashed line connects the known points only.`);
     } else if (state.stale || histStale) {
         setText('predChartNote',
-            `${lastKnownLabel(state)} — ${syncPhrase}. Dashed line: the last backend-computed forecast steps, plotted as returned (not interpolated). Plotted exactly as recorded, including 0% stretches (e.g. 04:40–06:41 AM) and the ~59% spike before the drop to ~42.5%. A long flat 0% looks like a sensor dropout, not a verified empty tank — the backend does not flag dropouts, so the chart cannot distinguish them.`);
+            `${lastKnownLabel(state)} — ${syncPhrase}. Dashed line: the last backend-computed ${horizonPhrase}, plotted as returned (not interpolated). Plotted exactly as recorded, including 0% stretches (e.g. 04:40–06:41 AM) and the ~59% spike before the drop to ~42.5%. A long flat 0% looks like a sensor dropout, not a verified empty tank — the backend does not flag dropouts, so the chart cannot distinguish them.`);
     } else {
         setText('predChartNote',
-            'Dashed line: backend-computed forecast steps +1…+6, plotted as returned (not interpolated). Plotted exactly as recorded, including 0% stretches (e.g. 04:40–06:41 AM) and the ~59% spike before the drop to ~42.5%. A long flat 0% looks like a sensor dropout, not a verified empty tank — the backend does not flag dropouts, so the chart cannot distinguish them.');
+            `Dashed line: backend-computed ${horizonPhrase} (damped persistence, k=0.70), plotted as returned (not interpolated). Plotted exactly as recorded, including 0% stretches (e.g. 04:40–06:41 AM) and the ~59% spike before the drop to ~42.5%. A long flat 0% looks like a sensor dropout, not a verified empty tank — the backend does not flag dropouts, so the chart cannot distinguish them.`);
     }
-    canvas.setAttribute('aria-label', state.stale
-        ? `Chart of last known water level (${state.dateLabel || 'last reading'}) with the six-step forecast`
-        : 'Chart of recorded water level with the six-step forecast');
+    canvas.setAttribute('aria-label', state.canonical
+        ? `Chart of last known water level (${state.dateLabel || 'last reading'}) with the historical six-step LSTM snapshot forecast (not live)`
+        : state.stale
+            ? `Chart of last known water level (${state.dateLabel || 'last reading'}) with the ${horizonPhrase}`
+            : `Chart of recorded water level with the ${horizonPhrase}`);
 
     const gradient = ctx.createLinearGradient(0, 0, 0, 280);
     gradient.addColorStop(0, 'rgba(34, 211, 238, 0.25)');
