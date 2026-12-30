@@ -95,11 +95,8 @@ Further diagrams, verified against the files in this repository:
 | Hardware circuit | [`docs/diagrams/circuit.png`](docs/diagrams/circuit.png) |
 
 See [`docs/diagrams/README.md`](docs/diagrams/README.md) for thesis
-figure cross-references. A few diagram labels predate final
-implementation changes (for example the earlier database name); where a
-label disagrees with [`docs/architecture.md`](docs/architecture.md) or
-this README, the text documentation is the source of truth. The current
-production database is TiDB Cloud; Aiven MySQL was used historically.
+figure cross-references. System diagrams are provided in
+`docs/diagrams/`; the current production database is TiDB Cloud.
 
 ## Features by component
 
@@ -170,7 +167,7 @@ production database is TiDB Cloud; Aiven MySQL was used historically.
   leakage controls, baseline comparisons, horizon models, conformal
   intervals and Isolation Forest scoring.
 - Results are reported as RMSE and skill against a persistence
-  baseline — never as an "accuracy %". See the honest summary below.
+  baseline — never as an "accuracy %". See the summary below.
 
 ## Technology stack
 
@@ -202,7 +199,6 @@ aquaflow-smart-water-tank-system/
 │                     guide, user manual, testing summary, diagrams/
 ├── executables/      Release mobile APKs (v2.0.3) + SHA256SUMS.txt
 ├── README.md         This file
-├── SUBMISSION_CHECKLIST.md
 └── LICENSE           Academic project — all rights reserved
 ```
 
@@ -432,7 +428,6 @@ Abbottabad Campus.
 - Component READMEs: [backend](backend/README.md) ·
   [web](web/README.md) · [iot](iot/README.md) ·
   [mobile](mobile/README.md) · [ml](ml/README.md)
-- [Submission checklist](SUBMISSION_CHECKLIST.md)
 
 ## License
 
