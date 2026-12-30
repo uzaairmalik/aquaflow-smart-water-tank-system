@@ -234,7 +234,9 @@ def test_no_live_lstm_or_illustrative_claims_in_portal():
               'illustrative demo', '6 steps · ~54s',
               'Short-term LSTM forecast',
               'Expected level (step +6 of 6)',
-              'ONNX artifact the API serves']
+              'ONNX artifact the API serves',
+              '(08 Oct 2026; sensor offline since)',
+              'LSTM (ONNX) shadow/research only']
     for sub in ('templates', 'static/js', 'showcase'):
         for dirpath, _dirs, files in os.walk(os.path.join(root, sub)):
             for name in files:

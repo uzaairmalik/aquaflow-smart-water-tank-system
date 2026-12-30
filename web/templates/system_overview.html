@@ -527,7 +527,7 @@
                         <h3>3 · Database &amp; ML models</h3>
                         <p>Secure storage + smart analysis</p>
                     </div>
-                    <span class="arch-tier-badge">Storage &amp; ML</span>
+                    <span class="arch-tier-badge">Storage &amp; ML · LSTM shadow/research</span>
                 </div>
                 <div class="arch-spec-list">
                     <div class="arch-spec-item">
@@ -540,7 +540,7 @@
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Water Forecast</span>
-                        <span class="val">Damped persistence k=0.70, next step; LSTM (ONNX) shadow/research only</span>
+                        <span class="val">Live: damped persistence k=0.70, next step. LSTM/LR (ONNX artifact) are shadow/research models only and are not the live forecaster.</span>
                     </div>
                     <div class="arch-spec-item">
                         <span class="lbl">Problem Detection</span>
@@ -737,7 +737,7 @@
                 || d.stale === true
                 || (d.last_reading_age_seconds != null && Number(d.last_reading_age_seconds) > 120);
             if (stale) {
-                paint('#fbbf24', 'Sensor offline — last known',
+                paint('#fbbf24', 'Device currently switched off',
                     'Last reading ' + ageText(d.last_reading_age_seconds) + ' · ESP32-TK-01');
             } else if (d.data_available !== false && d.sensors) {
                 paint('#34d399', 'Sensor live',

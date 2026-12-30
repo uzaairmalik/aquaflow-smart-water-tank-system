@@ -374,6 +374,7 @@ function renderDashboard(data, source) {
 
     // 1. Water Level — no invented fallback: missing data shows "—".
     const level = (s.water_level != null && Number.isFinite(Number(s.water_level))) ? Number(s.water_level) : null;
+    noteReadingForForecast(data, level);
     setText('levelValue', level == null ? '—' : level.toFixed(1));
     flashEl('levelValue');
     setText('dashGaugeHeaderLevel', level == null ? '—%' : `${level.toFixed(1)}%`);
@@ -783,6 +784,11 @@ let forecastLoadInFlight = false;
 let forecastRetryTimer = null;
 let forecastRetryDelayMs = 20000;
 let forecastSummaryFresh = false;
+// Set once /current shows a reading newer than the October snapshot
+// anchor. From that point the October forecast must never paint:
+// the tile showed 44.5% (October) flipping to the next-step value
+// for the latest recorded reading on every load.
+let newerReadingKnown = false;
 let forecastLastAttemptAt = 0;
 // Canonical last-known forecast from the 08 Oct 2026 reading (45.4%):
 // step +1 = 44.8%, step +6 = 44.5%; steps +2..+5 are not stored, so
@@ -951,8 +957,30 @@ function buildForecastChart(cache) {
    is anchored on a different (newer) reading than 45.4%. The
    predictions payload carries no reading timestamp (Worker 3 note in
    NOTES.md), so anchor level is the freshness signal available. */
+function noteReadingForForecast(data, level) {
+    const ts = Date.parse((data && (data.timestamp || data.timestamp_pkt)) || '');
+    const newerByTime = Number.isFinite(ts) && ts > Date.parse('2026-10-09T00:00:00Z');
+    const newerByLevel = level != null && Math.abs(level - CANONICAL_ANCHOR_LEVEL) > 0.05;
+    if ((newerByTime || newerByLevel) && !newerReadingKnown) {
+        newerReadingKnown = true;
+        if (!forecastSummaryFresh) paintAwaitingForecastSummary();
+    }
+}
+function paintAwaitingForecastSummary() {
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    set('dashForecastValue', '—');
+    set('dashForecastStepLabel', 'Expected level (next step, ~9 s)');
+    set('dashForecastChangeNote', 'in ~9 s');
+    set('dashForecastHorizonNote', '≈9 s ahead');
+    set('dashForecastModel', 'Damped persistence');
+    set('dashForecastModelNote', 'k=0.70 · live');
+    set('dashForecastTrajectory', 'Next-step forecast for the latest recorded reading is loading…');
+    set('dashDepletionRate', '—');
+    set('dashForecastHorizon', '1 step · ~9 s');
+}
 function paintCanonicalForecastSummary() {
     if (forecastSummaryFresh) return;
+    if (newerReadingKnown) { paintAwaitingForecastSummary(); return; }
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     set('dashForecastValue', '44.5%');
     set('dashForecastStepLabel', 'Expected level (historical step +6 of 6)');
@@ -1094,7 +1122,7 @@ async function loadForecastChart() {
             forecastCache = {
                 labels: [...generatePktHourlyLabels(24), '+9s', '+18s', '+27s', '+36s', '+45s', '+54s'],
                 historyLevels: [...DEMO_HISTORY_LEVELS],
-                forecastLevels: [...CANONICAL_FORECAST_LEVELS],
+                forecastLevels: newerReadingKnown ? [] : [...CANONICAL_FORECAST_LEVELS],
                 historyLabel: 'Past Levels (Demo — 08 Oct 2026)',
                 isDemo: true,
                 historyStale: false,

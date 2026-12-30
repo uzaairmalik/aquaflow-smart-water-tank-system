@@ -740,7 +740,10 @@ const AquaFlow = {
             && performance.now() >= STATUS_SUSTAINED_FAIL_MS
             && !(this._backendProvenAt
                 && Date.now() - this._backendProvenAt < STATUS_SUSTAINED_FAIL_MS);
-        const waking = !sustainedFailure
+        // "Waking" only while the backend has not answered yet.
+        // Once data has loaded (answered), the waking pill must
+        // clear immediately instead of lingering over loaded data.
+        const waking = !answered && !sustainedFailure
             && !!(data?.sensors || this._hasPaintedData);
         if (!connections) {
             this.setStatusChip('cloudStatusChip', waking ? 'Cloud Checking…' : 'Server Offline', false, waking ? 'stale' : undefined);
@@ -789,7 +792,7 @@ const AquaFlow = {
         const partiallyOnline = Boolean(connections.cloud_online || connections.database_online || connections.esp32_online);
         this.updateHeaderHealth(
             fullyOnline && !isStale && !isOffline,
-            waking && !partiallyOnline ? 'Backend waking — showing last known' : isOffline ? 'System offline' : isStale ? 'Sensor offline — data stale' : fullyOnline ? 'All core services online' : partiallyOnline ? 'Some services need attention' : 'System offline',
+            waking && !partiallyOnline ? 'Backend waking — showing last known' : isOffline ? 'System offline' : isStale ? 'Last recorded reading shown' : fullyOnline ? 'All core services online' : partiallyOnline ? 'Some services need attention' : 'System offline',
             partiallyOnline || isStale
         );
     },
