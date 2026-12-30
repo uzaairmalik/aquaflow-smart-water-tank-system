@@ -45,6 +45,16 @@ The release APKs (v2.0.3, 64-bit and 32-bit) are provided in
 [`../executables/`](../executables/) together with their SHA-256
 checksums in `../executables/SHA256SUMS.txt`.
 
+## Operating envelope and forecasting
+
+The application applies the system-wide operating envelope:
+tank level 20–85%, TDS alert threshold 450 ppm and turbidity alert
+threshold 5 NTU, consistent with the backend, web dashboard and
+firmware. The live level forecast served by the backend (Flask API
+on Render, with TiDB Cloud storage and Firebase services) is
+damped persistence (k = 0.70, next step); LSTM, Linear Regression
+and Isolation Forest operate in shadow/research mode only.
+
 ## Relay acknowledgement
 
 Pump confirmation is shown as confirmed only when the backend

@@ -179,7 +179,7 @@ figure cross-references. System diagrams are provided in
 | Database | TiDB Cloud (MySQL-compatible); Aiven MySQL historically |
 | Web dashboard | Python, Flask, Jinja2, Flask-WTF, vanilla JavaScript, Chart.js |
 | Mobile app | Flutter / Dart, Firebase Authentication, Cloud Firestore, FCM |
-| Machine learning | NumPy, pandas, scikit-learn, Matplotlib; ONNX Runtime for the backend LSTM; Google Colab / Jupyter for training |
+| Machine learning | NumPy, pandas, scikit-learn, Matplotlib; ONNX Runtime for the shadow/research LSTM; Google Colab / Jupyter for training |
 | Notifications | Firebase Cloud Messaging (dispatch and handset delivery demonstrated) |
 | Deployment | Render (backend API), Microsoft Azure Web Apps (web dashboard), TiDB Cloud (database), Firebase (auth, Firestore, FCM) |
 
@@ -199,6 +199,7 @@ aquaflow-smart-water-tank-system/
 │                     guide, user manual, testing summary, diagrams/
 ├── executables/      Release mobile APKs (v2.0.3) + SHA256SUMS.txt
 ├── README.md         This file
+├── .gitignore        Version-control exclusions
 └── LICENSE           Academic project — all rights reserved
 ```
 
@@ -358,9 +359,10 @@ Reading these results:
   persistence (following 70% of the recent trend) is the best
   next-step forecaster found offline; Linear Regression failed because
   the pump effect changed between recording regimes, and the LSTM was
-  unstable across seeds on this small dataset. This is precisely why
-  the backend's implemented LSTM → Linear Regression chain should not
-  be described as validated by the domestic experiments.
+  unstable across seeds on this small dataset. This evidence is the
+  basis for the backend design: damped persistence is the live
+  forecaster, and the LSTM and Linear Regression models are retained
+  in shadow/research mode only.
 - **The 30/60-minute tree models are research results, not a deployed
   forecaster.** Their skill is positive, but RMSE of roughly 15–16
   level points (and 90% conformal half-widths of about ±36 / ±41

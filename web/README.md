@@ -69,7 +69,7 @@ user database as future work.
 - **Authentication and security:** signed bearer tokens with a
   revocation denylist, login rate-limiting/lockout, CSRF protection
   and security headers.
-- **Honest data presentation:** last-known data is painted immediately
+- **Clear data presentation:** last-known data is painted immediately
   with explicit live/stale labelling; backend timeouts, caching and a
   health fallback keep pages responsive while the backend wakes up.
   Synthetic (derived) alerts are labelled as such and dismissals are
@@ -109,7 +109,7 @@ python -m pytest tests/   # requires pytest
 authentication/security behaviour. The test file uses clearly labelled
 test-only fixture credentials, not real secrets.
 
-## Honest status
+## System status
 
 - **Relay ACK:** device acknowledgement was demonstrated end to end
   with the physical ESP32; command records carry `ack_status` and

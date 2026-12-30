@@ -162,12 +162,12 @@ pump — never run pump-affecting checks unless a person is at the
 hardware, the tank is checked, wiring is confirmed, and the first
 command is OFF.
 
-## Honest status
+## System status
 
-- **Relay ACK:** endpoints and `ack_status` recording are implemented,
-  but a real hardware acknowledgement has **not** been demonstrated
-  end to end. Do not describe relay confirmation as demonstrated.
-- **FCM:** dispatch only; delivery of notifications to a physical handset was demonstrated.
+- **Relay ACK:** relay acknowledgement from the physical ESP32 was
+  demonstrated end to end, with `ack_status` recorded by the backend.
+- **FCM:** backend dispatch and delivery of notifications to a
+  physical handset were demonstrated.
 - **Forecasting:** live damped persistence (k = 0.70, next-step);
   LSTM/LR shadow/research only; unit tests in `tests/`.
 - **Database:** production is TiDB Cloud. Aiven references describe

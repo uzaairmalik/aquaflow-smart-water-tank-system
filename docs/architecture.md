@@ -73,9 +73,9 @@ status when missing. Pump control uses threshold/safety rules,
 never ML.
 Forecast quality is reported as RMSE and skill score, never as an
 "accuracy percentage". See the ML section of the repository for the
-training pack and honest results.
+training pack and recorded results.
 
-## Honest status notes
+## System status notes
 
 - Relay acknowledgement is implemented in firmware, backend, and web,
   and was demonstrated end to end with the physical device.

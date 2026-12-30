@@ -2,12 +2,12 @@
 
 import '../utils/server_time.dart';
 
-// TODO(deprecated): QualityForecastPoint / qualityForecast24h are legacy.
+// Legacy note: QualityForecastPoint / qualityForecast24h are retained
 // The live backend contract is a 1-step damped-persistence level forecast
 // (see MLPrediction.nextStepLevel); it does not send a 24 h TDS/turbidity
 // quality forecast. Do not repopulate this from predicted_level (tank level %)
 // or quality_score -- those are not TDS ppm / turbidity NTU. Kept only so
-// existing constructors/callers keep compiling; remove once no caller uses it.
+// existing constructors/callers keep compiling.
 class QualityForecastPoint {
   final int hour;
   final double predictedTds;

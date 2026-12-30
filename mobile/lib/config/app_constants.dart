@@ -9,19 +9,19 @@ class AquaFlowConstants {
 
   // ── Water Level Thresholds (percentage 0–100)
   static const double pumpAutoOnLevel    = 20.0;
-  static const double pumpAutoOffLevel   = 85.0; // backend changed 95 -> 85 (Dec 2026)
+  static const double pumpAutoOffLevel   = 85.0; // aligned with the backend operating envelope
   static const double criticalLowLevel   = 15.0;
   static const double warningLowLevel    = 25.0;
 
   // ── TDS Thresholds (ppm)
   static const double tdsSafeMax         = 300.0;
-  static const double tdsAlertThreshold  = 450.0  // deterministic safety envelope limit;
+  static const double tdsAlertThreshold  = 450.0; // deterministic safety envelope limit
   static const double tdsPumpOffPpm      = 800.0;
 
   // ── Turbidity Thresholds (NTU)
   static const double turbidityClear     = 2.0;
   static const double turbidityOk        = 5.0;
-  static const double turbidityAlert     = 5.0   // deterministic safety envelope limit;
+  static const double turbidityAlert     = 5.0;  // deterministic safety envelope limit
 
   // ── Water Temperature Thresholds (Celsius)
   static const double tempColdBelow      = 15.0;

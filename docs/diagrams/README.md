@@ -20,14 +20,25 @@ clarity. Original thesis figure numbers are listed for cross-reference.
 - The architecture diagram shows the four tiers: ESP32 sensing node,
   Flask backend, TiDB Cloud database, and the presentation tier (web
   dashboard, Flutter app, and FCM) in the outer Tier 4 container.
-- FCM appears in the diagrams as part of the system design. In the
-  implemented system, FCM notification dispatch is implemented in the
-  backend, but end-to-end delivery to a device has not been
-  demonstrated (see [../testing-summary.md](../testing-summary.md)).
-- A few restored diagrams carry older labels that predate final
-  implementation changes (for example, the deployment diagram may
-  still name the earlier database, and the ER/class diagrams may show
-  earlier field names). The current production database is TiDB
-  Cloud; treat [../architecture.md](../architecture.md) and
-  [../api-reference.md](../api-reference.md) as the source of truth
-  where a label disagrees.
+- Firebase Cloud Messaging (FCM) is shown as part of the system
+  design. Backend dispatch and delivery to a handset were
+  demonstrated during the project (see
+  [../testing-summary.md](../testing-summary.md)).
+- The current production database is TiDB Cloud (MySQL-compatible),
+  as labelled in the architecture and deployment diagrams. Aiven was
+  the historical database for an earlier export only.
+- Live level forecasting is damped persistence (k = 0.70, next
+  step). The `PredictionEngine` in the sequence and class diagrams
+  represents this live forecaster; LSTM, Linear Regression and
+  Isolation Forest operate in shadow/research mode only, as
+  labelled in the architecture, deployment and package diagrams.
+- The activity diagram's local fail-safe step is governed in the
+  implemented firmware by the same 85% upper limit as the backend
+  20–85% operating envelope.
+- The circuit schematic shows the ESP32 node wiring; the turbidity
+  sensor (SEN0189) is connected on GPIO 35 in the implemented node.
+- The `Prediction` class and `PREDICTIONS` entity are logical design
+  elements; live forecasts are computed by the backend and served
+  through the predictions endpoint. The implementation reference is
+  [../architecture.md](../architecture.md) and
+  [../api-reference.md](../api-reference.md).
