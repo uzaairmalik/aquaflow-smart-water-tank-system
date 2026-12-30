@@ -144,7 +144,7 @@
     /* Quick 4-metric strip above chart */
     .metric-strip-4 {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
         gap: 14px;
         background: rgba(15, 23, 42, 0.55);
         border: 1px solid rgba(56, 189, 248, 0.16);
@@ -165,7 +165,10 @@
         margin-bottom: 4px;
     }
     .strip-metric-item strong {
-        font-size: 1.45rem;
+        font-size: clamp(1rem, 2.6vw, 1.45rem);
+        word-break: normal;
+        overflow-wrap: normal;
+        hyphens: none;
         font-weight: 900;
         color: var(--text-primary, #fff);
         letter-spacing: -0.02em;
@@ -279,7 +282,7 @@
     /* Metric Cards row inside panel */
     .panel-metrics-row {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
         gap: 12px;
         margin-bottom: 18px;
     }
@@ -298,7 +301,10 @@
         margin-bottom: 4px;
     }
     .p-metric-card strong {
-        font-size: 1.45rem;
+        font-size: clamp(1rem, 2.6vw, 1.45rem);
+        word-break: normal;
+        overflow-wrap: normal;
+        hyphens: none;
         font-weight: 900;
         color: #fbbf24;
     }
@@ -495,7 +501,7 @@
     }
     .roadmap-4-grid {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
         gap: 14px;
     }
     @media (max-width: 900px) {

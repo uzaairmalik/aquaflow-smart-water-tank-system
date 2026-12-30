@@ -923,7 +923,7 @@ function paintAwaitingForecastSummary() {
     set('dashForecastModelNote', 'k=0.70 · live');
     set('dashForecastTrajectory', 'Next-step forecast for the latest recorded reading is loading…');
     set('dashDepletionRate', '—');
-    set('dashForecastHorizon', '1 step · ~9 s');
+    set('dashForecastHorizon', '1 step · ~9s');
 }
 function isFresherForecast(predData, levels) {
     if (!predData || !levels.length) return false;
@@ -981,7 +981,7 @@ function updateForecastSummary(predData) {
         const _cur = Number(predData.current_level);
         const _chg = Number.isFinite(_cur) ? expected - _cur : 0;
         set('dashDepletionRate', `${_chg > 0 ? '+' : _chg < 0 ? '−' : ''}${Math.abs(_chg).toFixed(1)} pp`);
-        set('dashForecastHorizon', levels.length === 1 ? '1 step · ~9 s' : `${levels.length} steps`);
+        set('dashForecastHorizon', levels.length === 1 ? '1 step · ~9s' : `${levels.length} steps`);
         return;
     }
     // Forecast slope over the returned horizon, shown as %/hour.
@@ -1013,7 +1013,7 @@ function updateForecastSummary(predData) {
         set('dashForecastTrajectory', `↗ Rising ${changeText} over ~${horizonSeconds} s`);
         set('dashDepletionRate', changeText);
     }
-    set('dashForecastHorizon', levels.length === 1 ? '1 step · ~9 s' : `${levels.length} steps`);
+    set('dashForecastHorizon', levels.length === 1 ? '1 step · ~9s' : `${levels.length} steps`);
 }
 
 /* "~2.7 h" for 2.72 h, "~3.2 days" beyond 48 h — always from the forecast
